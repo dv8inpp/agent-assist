@@ -1,0 +1,5 @@
+node_modules/
+service/.env
+service/node_modules/
+pgdata/
+*.log
