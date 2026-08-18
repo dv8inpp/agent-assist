@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Agent Assist — KB Admin</title>
+<style>
+  :root {
+    --bg: #12151b; --surface: #1a1e27; --surface-alt: #232833;
+    --border: #2c313d; --text: #e8eaed; --text-muted: #9aa1ac;
+    --accent: #f5a623; --green: #16a34a; --red: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, system-ui, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 14px;
+  }
+  header {
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  h1 { font-size: 18px; margin: 0; }
+  .container { max-width: 960px; margin: 0 auto; padding: 24px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+  .tab {
+    padding: 8px 16px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 4px 4px 0 0; cursor: pointer; color: var(--text-muted);
+  }
+  .tab.active { background: var(--surface-alt); color: var(--text); border-bottom-color: var(--surface-alt); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 16px; margin-bottom: 12px;
+  }
+  .card h3 { margin: 0 0 4px; font-size: 14px; }
+  .card .meta { color: var(--text-muted); font-size: 11px; margin-bottom: 8px; }
+  .card .body { font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+  input, textarea, select {
+    width: 100%; padding: 8px 10px; margin-bottom: 8px; font-size: 13px;
+    background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; font-family: inherit; box-sizing: border-box;
+  }
+  input, select { height: 36px; }
+  textarea { min-height: 100px; resize: vertical; }
+  button {
+    height: 36px; padding: 0 14px; font-size: 13px; font-weight: 600; border-radius: 4px;
+    border: 1px solid var(--border); cursor: pointer; background: var(--surface-alt); color: var(--text);
+    box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  }
+  button.primary { background: var(--accent); color: #12151b; border: none; }
+  button.danger { background: var(--red); color: #fff; border: none; }
+  button.small { height: 28px; padding: 0 10px; font-size: 11px; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .row > * { flex: 1; margin-bottom: 0; }
+  .status { padding: 8px 12px; border-radius: 4px; font-size: 12px; margin-bottom: 12px; }
+  .status.ok { background: rgba(22,163,74,0.15); color: var(--green); }
+  .status.err { background: rgba(220,38,38,0.15); color: var(--red); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 10px; text-transform: uppercase; }
+  .badge.official { background: rgba(59,130,246,0.2); color: #60a5fa; }
+  .badge.promoted { background: rgba(22,163,74,0.2); color: var(--green); }
+  .badge.pending { background: rgba(245,166,35,0.2); color: var(--accent); }
+  #apiKeyGate { max-width: 400px; margin: 80px auto; text-align: center; }
+  #apiKeyGate input { text-align: center; }
+</style>
+</head>
+<body>
+
+<div id="confirmModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5);
+  align-items:center; justify-content:center; z-index:2000;">
+  <div style="background:var(--surface-alt); color:var(--text); border:1px solid var(--border);
+    border-radius:10px; width:min(360px, 90vw); padding:20px; text-align:center;
+    box-shadow:0 12px 40px rgba(0,0,0,0.35);">
+    <div id="confirmModalMessage" style="font-size:14px; margin-bottom:16px;"></div>
+    <div style="display:flex; gap:8px; justify-content:center;">
+      <button id="confirmModalCancel" style="flex:0">Cancel</button>
+      <button id="confirmModalOk" class="primary" style="flex:0">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div id="apiKeyGate">
+  <h2>Agent Assist</h2>
+  <div id="gate-email">
+    <div id="gate-email-step1">
+      <p class="meta" style="color:var(--text-muted)">Enter your email to receive a login code</p>
+      <input type="text" id="loginEmailInput" placeholder="you@company.com" />
+      <button class="primary" onclick="requestLoginCode()" style="width:100%">Continue</button>
+    </div>
+    <div id="gate-email-step2" style="display:none">
+      <p class="meta" style="color:var(--text-muted)">Enter the 6-digit code sent to your email</p>
+      <input id="loginCodeInput" placeholder="6-digit code" />
+      <button class="primary" onclick="verifyLoginCode()" style="width:100%">Verify &amp; log in</button>
+    </div>
+    <div id="emailLoginStatus"></div>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <h1>Agent Assist — KB Admin</h1>
+    <button class="small" onclick="logout()">Logout</button>
+  </header>
+  <div class="container">
+    <div class="tabs">
+      <div class="tab active" data-tab="kb" onclick="switchTab('kb')">Knowledge Base</div>
+      <div class="tab" data-tab="pending" onclick="switchTab('pending')">Pending Submissions</div>
+      <div class="tab" data-tab="categories" onclick="switchTab('categories')">Categories</div>
+      <div class="tab" data-tab="archived" onclick="switchTab('archived')">Archived</div>
+      <div class="tab" data-tab="settings" onclick="switchTab('settings')">Settings</div>
+    </div>
+
+    <div id="panel-kb" class="panel active">
+      <div class="card">
+        <h3>New Article</h3>
+        <input id="newTitle" placeholder="Title" />
+        <div class="row">
+          <select id="newCategoryId">
+            <option value="">No category</option>
+          </select>
+        </div>
+        <textarea id="newBody" placeholder="Article body" spellcheck="true" lang="en"></textarea>
+        <button class="primary" onclick="createArticle()">Add Article</button>
+      </div>
+      <div class="card">
+        <div class="row">
+          <input id="kbSearch" placeholder="Search title or body..." oninput="debouncedLoadKb()" />
+          <select id="kbCategory" onchange="loadKb()">
+            <option value="">All categories</option>
+          </select>
+          <select id="kbSort" onchange="loadKb()">
+            <option value="updated_desc">Recently updated</option>
+            <option value="updated_asc">Oldest updated</option>
+            <option value="title_asc">Title A-Z</option>
+            <option value="title_desc">Title Z-A</option>
+          </select>
+        </div>
+      </div>
+      <div id="kbStatus"></div>
+      <div id="kbList"></div>
+    </div>
+
+    <div id="panel-pending" class="panel">
+      <div id="pendingStatus"></div>
+      <div id="pendingList"></div>
+    </div>
+
+    <div id="panel-categories" class="panel">
+      <div class="card">
+        <h3>Manage Categories</h3>
+        <div class="row">
+          <select id="newCatSelect" onchange="onCatSelectChange()">
+            <option value="__new__">+ Add new category...</option>
+          </select>
+          <input id="newCatNameInput" placeholder="New category name" />
+          <button onclick="addCategory()">Add Category</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <select id="newSubcatParent" onchange="onSubcatParentChange()">
+            <option value="">Choose a category for the subcategory...</option>
+          </select>
+          <select id="newSubcatSelect" onchange="onSubcatSelectChange()" disabled>
+            <option value="__new__">+ Add new subcategory...</option>
+          </select>
+          <input id="newSubcatNameInput" placeholder="New subcategory name" />
+          <button onclick="addSubcategory()">Add Subcategory</button>
+        </div>
+        <div id="categoriesStatus"></div>
+      </div>
+      <div id="categoryTreeList"></div>
+    </div>
+
+    <div id="panel-archived" class="panel">
+      <div class="card">
+        <div class="row">
+          <input id="archivedSearch" placeholder="Search title or body..." oninput="debouncedLoadArchived()" />
+          <select id="archivedCategory" onchange="loadArchived()">
+            <option value="">All categories</option>
+          </select>
+          <select id="archivedSort" onchange="loadArchived()">
+            <option value="updated_desc">Recently updated</option>
+            <option value="updated_asc">Oldest updated</option>
+            <option value="title_asc">Title A-Z</option>
+            <option value="title_desc">Title Z-A</option>
+          </select>
+        </div>
+      </div>
+      <div id="archivedStatus"></div>
+      <div id="archivedList"></div>
+    </div>
+
+    <div id="panel-settings" class="panel">
+      <div class="card">
+        <h3>SMTP Settings</h3>
+        <input id="smtpHost" placeholder="SMTP host (e.g. smtp.gmail.com)" />
+        <div class="row">
+          <input id="smtpPort" placeholder="Port (e.g. 587)" />
+          <label style="display:flex;align-items:center;gap:6px;color:var(--text-muted);font-size:13px">
+            <input type="checkbox" id="smtpSecure" style="width:auto;margin:0" /> Use SSL/TLS
+          </label>
+        </div>
+        <input id="smtpUser" placeholder="SMTP username" />
+        <input id="smtpPass" type="password" placeholder="SMTP password (leave blank to keep current)" />
+        <input id="smtpFrom" placeholder="From address (e.g. assist@greychain.net)" />
+        <button class="primary" onclick="saveSettings()">Save SMTP Settings</button>
+        <div class="row" style="margin-top:12px">
+          <input id="testEmailTo" placeholder="Send test email to..." />
+          <button onclick="sendTestEmailBtn()">Send Test</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Allowed Login Emails</h3>
+        <p class="meta">Comma-separated - only these emails can log in via email code.</p>
+        <textarea id="allowedEmails" placeholder="you@company.com, teammate@company.com"></textarea>
+        <button class="primary" onclick="saveSettings()">Save</button>
+      </div>
+      <div class="card">
+        <h3>IP Allowlist</h3>
+        <p class="meta">Comma-separated IPs or CIDR ranges (e.g. 192.168.8.10, 192.168.8.0/24). Leave blank to allow any network.</p>
+        <p class="meta" id="myCurrentIp" style="color:var(--accent)"></p>
+        <textarea id="ipAllowlist" placeholder="192.168.8.0/24"></textarea>
+        <button class="primary" onclick="saveSettings()">Save</button>
+      </div>
+      <div class="card">
+        <h3>API Key</h3>
+        <p class="meta">Used by other services (e.g. contactcenter's proxy) to authenticate. Rotating generates a new key immediately - anything still using the old one will stop working until it's updated to match.</p>
+        <button class="danger" onclick="rotateApiKey()">Rotate API Key</button>
+        <div id="newApiKeyBox" style="display:none; margin-top:10px">
+          <p class="meta" style="color:var(--red)">Copy this now - it will not be shown again.</p>
+          <input id="newApiKeyValue" readonly style="font-family:monospace" onclick="this.select()" />
+        </div>
+      </div>
+      <div id="settingsStatus"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let API_KEY = sessionStorage.getItem('assist_api_key') || '';
+let SESSION_TOKEN = sessionStorage.getItem('assist_session_token') || '';
+let pendingLoginEmail = '';
+let REVIEWER_ID = '';
+
+async function requestLoginCode() {
+  const value = document.getElementById('loginEmailInput').value.trim();
+  if (!value) return;
+
+  // Bootstrap path: if what was typed is actually the API key (not a real
+  // email), authenticate with it directly instead of sending a code. This
+  // is how the very first login works, before any allowed email is
+  // configured on the Settings page.
+  try {
+    const probe = await fetch('/admin/me', { headers: { 'x-api-key': value } });
+    if (probe.ok) {
+      API_KEY = value;
+      SESSION_TOKEN = '';
+      sessionStorage.setItem('assist_api_key', value);
+      sessionStorage.removeItem('assist_session_token');
+      init();
+      return;
+    }
+  } catch { /* fall through to treating it as an email */ }
+
+  try {
+    const res = await fetch('/admin/login/request-code', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: value }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || 'failed to send code');
+    pendingLoginEmail = value;
+    document.getElementById('gate-email-step1').style.display = 'none';
+    document.getElementById('gate-email-step2').style.display = 'block';
+    document.getElementById('emailLoginStatus').innerHTML = '';
+  } catch (err) {
+    document.getElementById('emailLoginStatus').innerHTML = `<div class="status err">${err.message}</div>`;
+  }
+}
+
+async function verifyLoginCode() {
+  const code = document.getElementById('loginCodeInput').value.trim();
+  if (!code) return;
+  try {
+    const res = await fetch('/admin/login/verify-code', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: pendingLoginEmail, code }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || 'invalid code');
+    SESSION_TOKEN = body.token;
+    API_KEY = '';
+    sessionStorage.setItem('assist_session_token', SESSION_TOKEN);
+    sessionStorage.removeItem('assist_api_key');
+    init();
+  } catch (err) {
+    document.getElementById('emailLoginStatus').innerHTML = `<div class="status err">${err.message}</div>`;
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem('assist_api_key');
+  sessionStorage.removeItem('assist_session_token');
+  location.reload();
+}
+
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (SESSION_TOKEN) headers['x-session-token'] = SESSION_TOKEN;
+  else headers['x-api-key'] = API_KEY;
+  const res = await fetch(path, { ...opts, headers });
+  if (res.status === 401) {
+    logout();
+    throw new Error('unauthorized');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'request failed');
+  return body;
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
+  if (name === 'kb') { loadKbCategories(); loadKb(); }
+  if (name === 'pending') loadPending();
+  if (name === 'categories') loadKbCategories();
+  if (name === 'archived') { loadKbCategories(); loadArchived(); }
+  if (name === 'settings') loadSettings();
+}
+
+// Themed replacement for the native confirm() dialog, which can't be
+// styled at all (it's OS/browser chrome, not page content). Returns a
+// Promise<boolean>, so call sites just add `await`.
+function themedConfirm(message) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('confirmModal');
+    document.getElementById('confirmModalMessage').textContent = message;
+    modal.style.display = 'flex';
+
+    function cleanup(result) {
+      modal.style.display = 'none';
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      resolve(result);
+    }
+    const okBtn = document.getElementById('confirmModalOk');
+    const cancelBtn = document.getElementById('confirmModalCancel');
+    function onOk() { cleanup(true); }
+    function onCancel() { cleanup(false); }
+    function onBackdrop(e) { if (e.target === modal) cleanup(false); }
+
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+  });
+}
+
+function showStatus(elId, ok, message) {
+  const el = document.getElementById(elId);
+  el.innerHTML = `<div class="status ${ok ? 'ok' : 'err'}">${message}</div>`;
+  setTimeout(() => { el.innerHTML = ''; }, 4000);
+}
+
+let kbSearchDebounce = null;
+function debouncedLoadKb() {
+  clearTimeout(kbSearchDebounce);
+  kbSearchDebounce = setTimeout(loadKb, 300);
+}
+
+let CATEGORY_TREE = []; // flat list from /categories, rebuilt into option groups by buildCategorySelects()
+
+async function loadKbCategories() {
+  try {
+    CATEGORY_TREE = await api('/categories');
+    buildCategorySelects();
+  } catch { /* non-fatal - selects just stay as-is */ }
+}
+
+// Renders the same parent/child structure into all three selects that need
+// it (new-article picker, filter dropdown, subcategory-parent picker),
+// rather than duplicating this logic three times.
+function buildCategorySelects() {
+  // Explicit alphabetical sort here too (not just relying on the backend's
+  // ORDER BY) so this is guaranteed regardless of how the data arrives.
+  const parents = CATEGORY_TREE.filter((c) => !c.parent_id)
+    .slice().sort((a, b) => a.name.localeCompare(b.name));
+  const childrenOf = (parentId) => CATEGORY_TREE.filter((c) => c.parent_id === parentId)
+    .slice().sort((a, b) => a.name.localeCompare(b.name));
+
+  function optionsHtml({ includeAllOption, allLabel }) {
+    let html = includeAllOption ? `<option value="">${allLabel}</option>` : '<option value="">No category</option>';
+    for (const parent of parents) {
+      const kids = childrenOf(parent.id);
+      html += `<optgroup label="${escapeAttr(parent.name)}">`;
+      html += `<option value="${parent.id}">All ${escapeHtml(parent.name)}</option>`;
+      for (const kid of kids) {
+        html += `<option value="${kid.id}">— ${escapeHtml(kid.name)}</option>`;
+      }
+      html += `</optgroup>`;
+    }
+    return html;
+  }
+
+  const filterSelect = document.getElementById('kbCategory');
+  const filterCurrent = filterSelect.value;
+  filterSelect.innerHTML = optionsHtml({ includeAllOption: true, allLabel: 'All categories' });
+  filterSelect.value = filterCurrent;
+
+  const archivedFilterSelect = document.getElementById('archivedCategory');
+  if (archivedFilterSelect) {
+    const archivedFilterCurrent = archivedFilterSelect.value;
+    archivedFilterSelect.innerHTML = optionsHtml({ includeAllOption: true, allLabel: 'All categories' });
+    archivedFilterSelect.value = archivedFilterCurrent;
+  }
+
+  const newArticleSelect = document.getElementById('newCategoryId');
+  const newArticleCurrent = newArticleSelect.value;
+  newArticleSelect.innerHTML = optionsHtml({ includeAllOption: false });
+  newArticleSelect.value = newArticleCurrent;
+
+  const subcatParentSelect = document.getElementById('newSubcatParent');
+  const subcatParentCurrent = subcatParentSelect.value;
+  subcatParentSelect.innerHTML = '<option value="">Choose a category for the subcategory...</option>'
+    + parents.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  subcatParentSelect.value = subcatParentCurrent;
+
+  // "+ Add new category..." dropdown - existing names are listed below it
+  // for reference/context, selecting one just shows "already exists"
+  // rather than doing anything (there's nothing to "add").
+  const catSelect = document.getElementById('newCatSelect');
+  const catSelectCurrent = catSelect.value;
+  catSelect.innerHTML = '<option value="__new__">+ Add new category...</option>'
+    + parents.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  catSelect.value = catSelectCurrent || '__new__';
+  onCatSelectChange();
+
+  // Subcategory-name select is scoped to whichever parent is currently
+  // chosen - refresh it to match, preserving the selected parent.
+  onSubcatParentChange();
+
+  const treeListEl = document.getElementById('categoryTreeList');
+  if (treeListEl) {
+    treeListEl.innerHTML = parents.length ? parents.map((parent) => `
+      <div class="card">
+        <div class="row" style="align-items:center">
+          <h3 style="margin:0">${escapeHtml(parent.name)}</h3>
+          <button class="small danger" style="flex:0" onclick="deleteCategory(${parent.id})">Delete</button>
+        </div>
+        ${childrenOf(parent.id).length ? `
+          <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px">
+            ${childrenOf(parent.id).map((kid) => `
+              <div class="row" style="align-items:center; margin-bottom:0">
+                <span style="font-size:13px">— ${escapeHtml(kid.name)}</span>
+                <button class="small danger" style="flex:0" onclick="deleteCategory(${kid.id})">Delete</button>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<div class="meta" style="margin-top:6px">No subcategories yet.</div>'}
+      </div>
+    `).join('') : '<p style="color:var(--text-muted)">No categories yet.</p>';
+  }
+}
+
+// Toggles the free-text name input for top-level categories: visible only
+// when "+ Add new category..." is selected. Selecting an existing one just
+// shows it already exists - nothing to add.
+function onCatSelectChange() {
+  const select = document.getElementById('newCatSelect');
+  const input = document.getElementById('newCatNameInput');
+  const isNew = select.value === '__new__';
+  input.style.display = isNew ? '' : 'none';
+  if (!isNew) input.value = '';
+  document.getElementById('categoriesStatus').innerHTML = isNew
+    ? ''
+    : '<div class="status ok">This category already exists.</div>';
+}
+
+// Rebuilds the subcategory-name dropdown to only show existing children of
+// whichever parent is currently selected, instead of every subcategory in
+// the whole system mixed together.
+function onSubcatParentChange() {
+  const parentId = document.getElementById('newSubcatParent').value;
+  const select = document.getElementById('newSubcatSelect');
+  const input = document.getElementById('newSubcatNameInput');
+
+  if (!parentId) {
+    select.disabled = true;
+    select.innerHTML = '<option value="__new__">+ Add new subcategory...</option>';
+    input.style.display = 'none';
+    return;
+  }
+  select.disabled = false;
+  const kids = CATEGORY_TREE.filter((c) => c.parent_id === Number(parentId))
+    .slice().sort((a, b) => a.name.localeCompare(b.name));
+  select.innerHTML = '<option value="__new__">+ Add new subcategory...</option>'
+    + kids.map((k) => `<option value="${k.id}">${escapeHtml(k.name)}</option>`).join('');
+  select.value = '__new__';
+  onSubcatSelectChange();
+}
+
+function onSubcatSelectChange() {
+  const select = document.getElementById('newSubcatSelect');
+  const input = document.getElementById('newSubcatNameInput');
+  const isNew = select.value === '__new__';
+  input.style.display = isNew ? '' : 'none';
+  if (!isNew) input.value = '';
+}
+
+async function deleteCategory(id) {
+  if (!(await themedConfirm('Delete this category? Only works if it has no subcategories and no articles assigned.'))) return;
+  try {
+    await api(`/categories/${id}`, { method: 'DELETE' });
+    showStatus('categoriesStatus', true, 'Category deleted.');
+    loadKbCategories();
+  } catch (err) {
+    showStatus('categoriesStatus', false, err.message);
+  }
+}
+
+async function addCategory() {
+  const select = document.getElementById('newCatSelect');
+  if (select.value !== '__new__') {
+    return showStatus('categoriesStatus', false, `"${select.options[select.selectedIndex].text}" already exists - choose "+ Add new category..." to create a different one.`);
+  }
+  const name = document.getElementById('newCatNameInput').value.trim();
+  if (!name) return showStatus('categoriesStatus', false, 'Enter a name for the new category.');
+  try {
+    await api('/categories', { method: 'POST', body: JSON.stringify({ name, parentId: null }) });
+    document.getElementById('newCatNameInput').value = '';
+    showStatus('categoriesStatus', true, 'Category added.');
+    loadKbCategories();
+  } catch (err) {
+    showStatus('categoriesStatus', false, err.message);
+  }
+}
+
+async function addSubcategory() {
+  const parentId = document.getElementById('newSubcatParent').value;
+  const select = document.getElementById('newSubcatSelect');
+  if (!parentId) return showStatus('categoriesStatus', false, 'Choose a parent category first.');
+  if (select.value !== '__new__') {
+    return showStatus('categoriesStatus', false, `"${select.options[select.selectedIndex].text}" already exists under this category - choose "+ Add new subcategory..." to create a different one.`);
+  }
+  const name = document.getElementById('newSubcatNameInput').value.trim();
+  if (!name) return showStatus('categoriesStatus', false, 'Enter a name for the new subcategory.');
+  try {
+    await api('/categories', { method: 'POST', body: JSON.stringify({ name, parentId }) });
+    document.getElementById('newSubcatNameInput').value = '';
+    showStatus('categoriesStatus', true, 'Subcategory added.');
+    loadKbCategories();
+  } catch (err) {
+    showStatus('categoriesStatus', false, err.message);
+  }
+}
+
+async function loadArticleList(status, ids) {
+  try {
+    const search = document.getElementById(ids.search).value.trim();
+    const categoryId = document.getElementById(ids.category).value;
+    const sort = document.getElementById(ids.sort).value;
+    const params = new URLSearchParams({ status, sort });
+    if (search) params.set('search', search);
+    if (categoryId) params.set('categoryId', categoryId);
+
+    const articles = await api(`/kb?${params.toString()}`);
+    const promoted = articles.filter((a) => a.source !== 'official');
+    const official = articles.filter((a) => a.source === 'official');
+    const list = status === 'published' && sort === 'updated_desc' ? [...official, ...promoted] : articles;
+    document.getElementById(ids.list).innerHTML = list.length
+      ? list.map((a) => {
+          const categoryLabel = a.category_name
+            ? (a.parent_category_name ? `${a.parent_category_name} › ${a.category_name}` : a.category_name)
+            : (a.category || 'uncategorized');
+          const actionButton = status === 'archived'
+            ? `<button class="small primary" onclick="restoreArticle('${a.id}')">Restore</button>`
+            : `<button class="small danger" onclick="archiveArticle('${a.id}')">Archive</button>`;
+          return `
+            <div class="card">
+              <span class="badge ${a.source === 'official' ? 'official' : 'promoted'}">${a.source}</span>
+              <h3 style="margin-top:6px">${escapeHtml(a.title)}</h3>
+              <div class="meta">${escapeHtml(categoryLabel)} · updated ${new Date(a.updated_at).toLocaleString()}</div>
+              ${actionButton}
+            </div>
+          `;
+        }).join('')
+      : `<p style="color:var(--text-muted)">No ${status === 'archived' ? 'archived' : ''} articles match.</p>`;
+  } catch (err) {
+    showStatus(ids.status, false, err.message);
+  }
+}
+
+async function loadKb() {
+  return loadArticleList('published', { search: 'kbSearch', category: 'kbCategory', sort: 'kbSort', list: 'kbList', status: 'kbStatus' });
+}
+
+let archivedSearchDebounce = null;
+function debouncedLoadArchived() {
+  clearTimeout(archivedSearchDebounce);
+  archivedSearchDebounce = setTimeout(loadArchived, 300);
+}
+
+async function loadArchived() {
+  return loadArticleList('archived', { search: 'archivedSearch', category: 'archivedCategory', sort: 'archivedSort', list: 'archivedList', status: 'archivedStatus' });
+}
+
+async function restoreArticle(id) {
+  try {
+    await api(`/kb/${id}`, { method: 'PUT', body: JSON.stringify({ status: 'published' }) });
+    showStatus('archivedStatus', true, 'Article restored.');
+    loadArchived();
+  } catch (err) {
+    showStatus('archivedStatus', false, err.message);
+  }
+}
+
+async function createArticle() {
+  const title = document.getElementById('newTitle').value.trim();
+  const categoryId = document.getElementById('newCategoryId').value || null;
+  const body = document.getElementById('newBody').value.trim();
+  if (!title || !body) return showStatus('kbStatus', false, 'Title and body are required.');
+  try {
+    await api('/kb', { method: 'POST', body: JSON.stringify({ title, categoryId, body }) });
+    document.getElementById('newTitle').value = '';
+    document.getElementById('newCategoryId').value = '';
+    document.getElementById('newBody').value = '';
+    showStatus('kbStatus', true, 'Article added.');
+    loadKb();
+  } catch (err) {
+    showStatus('kbStatus', false, err.message);
+  }
+}
+
+async function archiveArticle(id) {
+  if (!(await themedConfirm('Archive this article?'))) return;
+  try {
+    await api(`/kb/${id}`, { method: 'DELETE' });
+    loadKb();
+    loadKbCategories();
+  } catch (err) {
+    showStatus('kbStatus', false, err.message);
+  }
+}
+
+async function loadPending() {
+  try {
+    const subs = await api('/knowledge/pending');
+    document.getElementById('pendingList').innerHTML = subs.length
+      ? subs.map((s) => renderPendingCard(s)).join('')
+      : '<p style="color:var(--text-muted)">No pending submissions.</p>';
+  } catch (err) {
+    showStatus('pendingStatus', false, err.message);
+  }
+}
+
+// Submissions are always stored as "Title: X\n\nSymptoms: Y\n\nSteps to
+// resolve: 1. ... 2. ..." (see assembleKnowledgeContent server-side) - parse
+// that back out for display and for pre-filling the edit form, instead of
+// showing the raw blob.
+function parseSubmissionContent(content) {
+  const titleMatch = content.match(/^title:\s*(.*?)\s*(?=\n\n|$)/is);
+  const symptomsMatch = content.match(/symptoms:\s*(.*?)\s*(?=\n\nsteps to resolve:|$)/is);
+  const stepsMatch = content.match(/steps to resolve:\s*(.*)$/is);
+  const steps = stepsMatch
+    ? stepsMatch[1].split(/\s+(?=\d+\.\s)/).map((s) => s.replace(/^\s*\d+\.\s*/, '').trim()).filter(Boolean)
+    : [];
+  return {
+    title: titleMatch ? titleMatch[1].trim() : '',
+    symptoms: symptomsMatch ? symptomsMatch[1].trim() : '',
+    steps: steps.length ? steps : [''],
+  };
+}
+
+function renderPendingCard(s) {
+  const parsed = parseSubmissionContent(s.content);
+  return `
+    <div class="card" id="pending-${s.id}">
+      <span class="badge pending">pending</span>
+      <h3 style="margin-top:6px">${escapeHtml(parsed.title)}</h3>
+      ${parsed.symptoms ? `<div class="body"><strong>Symptoms:</strong> ${escapeHtml(parsed.symptoms)}</div>` : ''}
+      ${parsed.steps.length ? `
+        <div class="body" style="margin-top:6px"><strong>Steps to resolve:</strong>
+          <ol style="margin:4px 0 0; padding-left:20px">
+            ${parsed.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}
+          </ol>
+        </div>
+      ` : ''}
+      ${s.category ? `<div class="meta" style="margin-top:6px">Category: ${escapeHtml(s.category)}</div>` : ''}
+      ${(s.submitted_by_name || s.submitted_by_phone) ? `
+        <div class="meta">Submitted by: ${escapeHtml(s.submitted_by_name || 'Unknown')}${s.submitted_by_phone ? ` · Ext. ${escapeHtml(s.submitted_by_phone)}` : ''}</div>
+      ` : ''}
+      <div class="meta">submitted ${new Date(s.created_at).toLocaleString()}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="small" onclick="startEditSubmission('${s.id}')">Edit</button>
+        <button class="small primary" onclick="promoteSubmission('${s.id}')">Promote to KB</button>
+        <button class="small danger" onclick="rejectSubmission('${s.id}')">Reject</button>
+      </div>
+    </div>
+  `;
+}
+
+function startEditSubmission(id) {
+  api('/knowledge/pending').then((subs) => {
+    const sub = subs.find((s) => s.id === id);
+    if (!sub) return;
+    const parsed = parseSubmissionContent(sub.content);
+    document.getElementById(`pending-${id}`).outerHTML = `
+      <div class="card" id="pending-${id}">
+        <span class="badge pending">pending · editing</span>
+        <input id="edit-title-${id}" value="${escapeAttr(parsed.title)}" placeholder="Title" style="margin-top:6px" />
+        <textarea id="edit-symptoms-${id}" placeholder="Symptoms" spellcheck="true" lang="en">${escapeHtml(parsed.symptoms)}</textarea>
+        <div id="edit-steps-${id}">
+          ${parsed.steps.map((step, i) => `
+            <div class="row" data-step-row>
+              <input value="${escapeAttr(step)}" placeholder="Step ${i + 1}" />
+            </div>
+          `).join('')}
+        </div>
+        <button class="small" onclick="addEditStep('${id}')">+ Add step</button>
+        <input id="edit-category-${id}" value="${escapeAttr(sub.category || '')}" placeholder="Category (optional)" style="margin-top:8px" />
+        <div class="row" style="margin-top:8px">
+          <button class="small primary" onclick="saveEditSubmission('${id}')">Save</button>
+          <button class="small" onclick="loadPending()">Cancel</button>
+        </div>
+      </div>
+    `;
+  });
+}
+
+function addEditStep(id) {
+  const container = document.getElementById(`edit-steps-${id}`);
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.setAttribute('data-step-row', '');
+  row.innerHTML = `<input placeholder="New step" />`;
+  container.appendChild(row);
+}
+
+async function saveEditSubmission(id) {
+  const title = document.getElementById(`edit-title-${id}`).value.trim();
+  const symptoms = document.getElementById(`edit-symptoms-${id}`).value.trim();
+  const category = document.getElementById(`edit-category-${id}`).value.trim();
+  const steps = Array.from(document.querySelectorAll(`#edit-steps-${id} [data-step-row] input`))
+    .map((el) => el.value.trim())
+    .filter(Boolean);
+  if (!title || !symptoms || steps.length === 0) {
+    return showStatus('pendingStatus', false, 'Title, symptoms, and at least one step are required.');
+  }
+  try {
+    await api(`/knowledge/${id}`, { method: 'PUT', body: JSON.stringify({ title, symptoms, steps, category }) });
+    showStatus('pendingStatus', true, 'Submission updated.');
+    loadPending();
+  } catch (err) {
+    showStatus('pendingStatus', false, err.message);
+  }
+}
+
+async function getReviewerId() {
+  // Email-login sessions know exactly who's logged in - use that, no
+  // prompt needed. api-key mode is a shared secret with no per-user
+  // identity, so ask once and remember it locally instead of prompting
+  // on every single promote/reject click.
+  if (REVIEWER_ID) return REVIEWER_ID;
+  try {
+    const me = await api('/admin/me');
+    if (me.email) {
+      REVIEWER_ID = me.email;
+      return REVIEWER_ID;
+    }
+  } catch { /* fall through to local prompt */ }
+
+  const stored = localStorage.getItem('assist_reviewer_name');
+  if (stored) {
+    REVIEWER_ID = stored;
+    return REVIEWER_ID;
+  }
+  const entered = prompt('Your name or user ID (used as the reviewer on record - only asked once):');
+  if (entered) {
+    localStorage.setItem('assist_reviewer_name', entered);
+    REVIEWER_ID = entered;
+  }
+  return REVIEWER_ID;
+}
+
+async function promoteSubmission(id) {
+  const reviewerId = await getReviewerId();
+  if (!reviewerId) return;
+  try {
+    await api(`/knowledge/${id}/promote`, { method: 'POST', body: JSON.stringify({ reviewedByUserId: reviewerId }) });
+    showStatus('pendingStatus', true, 'Promoted to knowledge base.');
+    loadPending();
+  } catch (err) {
+    showStatus('pendingStatus', false, err.message);
+  }
+}
+
+async function rejectSubmission(id) {
+  const reviewerId = await getReviewerId();
+  if (!reviewerId) return;
+  try {
+    await api(`/knowledge/${id}/reject`, { method: 'POST', body: JSON.stringify({ reviewedByUserId: reviewerId }) });
+    showStatus('pendingStatus', true, 'Rejected.');
+    loadPending();
+  } catch (err) {
+    showStatus('pendingStatus', false, err.message);
+  }
+}
+
+async function loadSettings() {
+  try {
+    const s = await api('/admin/settings');
+    document.getElementById('smtpHost').value = s.smtpHost || '';
+    document.getElementById('smtpPort').value = s.smtpPort || '587';
+    document.getElementById('smtpSecure').checked = !!s.smtpSecure;
+    document.getElementById('smtpUser').value = s.smtpUser || '';
+    document.getElementById('smtpPass').placeholder = s.hasPassword
+      ? 'SMTP password (already set - leave blank to keep current)'
+      : 'SMTP password';
+    document.getElementById('smtpFrom').value = s.smtpFrom || '';
+    document.getElementById('allowedEmails').value = s.allowedEmails || '';
+    document.getElementById('ipAllowlist').value = s.ipAllowlist || '';
+  } catch (err) {
+    showStatus('settingsStatus', false, err.message);
+  }
+  try {
+    const me = await api('/admin/me');
+    document.getElementById('myCurrentIp').textContent = me.ip ? `Your current IP: ${me.ip} — make sure it's included, or you'll lock yourself out.` : '';
+  } catch { /* non-fatal */ }
+}
+
+async function saveSettings() {
+  try {
+    await api('/admin/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        smtpHost: document.getElementById('smtpHost').value.trim(),
+        smtpPort: document.getElementById('smtpPort').value.trim(),
+        smtpSecure: document.getElementById('smtpSecure').checked,
+        smtpUser: document.getElementById('smtpUser').value.trim(),
+        smtpPass: document.getElementById('smtpPass').value,
+        smtpFrom: document.getElementById('smtpFrom').value.trim(),
+        allowedEmails: document.getElementById('allowedEmails').value.trim(),
+        ipAllowlist: document.getElementById('ipAllowlist').value.trim(),
+      }),
+    });
+    document.getElementById('smtpPass').value = '';
+    showStatus('settingsStatus', true, 'Settings saved.');
+    loadSettings();
+  } catch (err) {
+    showStatus('settingsStatus', false, err.message);
+  }
+}
+
+async function sendTestEmailBtn() {
+  const to = document.getElementById('testEmailTo').value.trim();
+  if (!to) return;
+  try {
+    await api('/admin/settings/test-email', { method: 'POST', body: JSON.stringify({ to }) });
+    showStatus('settingsStatus', true, 'Test email sent.');
+  } catch (err) {
+    showStatus('settingsStatus', false, err.message);
+  }
+}
+
+async function rotateApiKey() {
+  const ok = await themedConfirm(
+    'Generate a new API key? Anything still configured with the current key (e.g. contactcenter\'s assist-proxy.js) will stop working until it\'s updated to the new value. This cannot be undone.'
+  );
+  if (!ok) return;
+  try {
+    const result = await api('/admin/settings/rotate-api-key', { method: 'POST' });
+    document.getElementById('newApiKeyValue').value = result.apiKey;
+    document.getElementById('newApiKeyBox').style.display = 'block';
+    showStatus('settingsStatus', true, 'API key rotated.');
+
+    // If this browser is currently authenticated via the API key (not an
+    // email-login session), the OLD key just became invalid - update our
+    // own stored credential to the new one immediately so this tab doesn't
+    // get logged out on its very next request. Session-token logins are
+    // completely unaffected by this.
+    if (API_KEY && !SESSION_TOKEN) {
+      API_KEY = result.apiKey;
+      sessionStorage.setItem('assist_api_key', result.apiKey);
+    }
+  } catch (err) {
+    showStatus('settingsStatus', false, err.message);
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/"/g, '&quot;');
+}
+
+function init() {
+  document.getElementById('apiKeyGate').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  loadKb();
+  loadKbCategories();
+}
+
+if (API_KEY || SESSION_TOKEN) init();
+</script>
+</body>
+</html>

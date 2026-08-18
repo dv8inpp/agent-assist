@@ -3,3 +3,4 @@ service/.env
 service/node_modules/
 pgdata/
 *.log
+venv/
