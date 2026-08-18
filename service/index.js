@@ -234,6 +234,7 @@ app.get('/kb', async (req, res) => {
       updated_asc: 'a.updated_at ASC',
       title_asc: 'a.title ASC',
       title_desc: 'a.title DESC',
+      id_asc: 'a.id ASC',
     };
     const orderBy = sortMap[sort] || sortMap.updated_desc;
     const { rows } = await pool.query(
@@ -429,7 +430,7 @@ function assembleKnowledgeContent({ title, symptoms, steps }) {
     .map((s) => s.trim())
     .filter(Boolean)
     .map((s, i) => `${i + 1}. ${s}`)
-    .join(' ');
+    .join('\n');
   return `Title: ${title.trim()}\n\nSymptoms: ${symptoms.trim()}\n\nSteps to resolve: ${stepsBlock}`;
 }
 

@@ -42,6 +42,7 @@
   }
   input, select { height: 36px; }
   textarea { min-height: 100px; resize: vertical; }
+  .kb-edit-body { min-height: 220px; max-height: 50vh; }
   button {
     height: 36px; padding: 0 14px; font-size: 13px; font-weight: 600; border-radius: 4px;
     border: 1px solid var(--border); cursor: pointer; background: var(--surface-alt); color: var(--text);
@@ -59,8 +60,27 @@
   .badge.official { background: rgba(59,130,246,0.2); color: #60a5fa; }
   .badge.promoted { background: rgba(22,163,74,0.2); color: var(--green); }
   .badge.pending { background: rgba(245,166,35,0.2); color: var(--accent); }
-  #apiKeyGate { max-width: 400px; margin: 80px auto; text-align: center; }
+  .kb-row { display: flex; align-items: center; gap: 16px; }
+  .kb-row .badge { flex: 0 0 auto; }
+  .kb-row-title { flex: 0 0 220px; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kb-row-meta { flex: 1; color: var(--text-muted); font-size: 12px; min-width: 0; }
+  .kb-row-actions { flex: 0 0 auto; display: flex; gap: 8px; margin-left: auto; }
+  .kb-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .kb-row-id-col { flex: 0 0 80px; text-align: right; color: var(--text-muted); font-size: 12px; }
+  #apiKeyGate { max-width: 400px; margin: 40px auto 80px; text-align: center; }
   #apiKeyGate input { text-align: center; }
+  #aboutSection {
+    max-width: 640px; margin: 60px auto 0; padding: 0 24px; text-align: center;
+  }
+  #aboutSection img.logo { max-width: 220px; margin-bottom: 20px; }
+  #aboutSection h2 { font-size: 22px; margin: 0 0 12px; }
+  #aboutSection p { color: var(--text-muted); line-height: 1.6; margin: 0 0 12px; }
+  #aboutSection .contact-strip {
+    display: flex; justify-content: center; gap: 32px; flex-wrap: wrap;
+    margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--text-muted);
+  }
+  #aboutSection .contact-strip strong { color: var(--text); display: block; margin-bottom: 2px; }
 </style>
 </head>
 <body>
@@ -70,7 +90,7 @@
   <div style="background:var(--surface-alt); color:var(--text); border:1px solid var(--border);
     border-radius:10px; width:min(360px, 90vw); padding:20px; text-align:center;
     box-shadow:0 12px 40px rgba(0,0,0,0.35);">
-    <div id="confirmModalMessage" style="font-size:14px; margin-bottom:16px;"></div>
+    <div id="confirmModalMessage" style="font-size:14px; margin-bottom:16px; white-space:pre-line; text-align:left;"></div>
     <div style="display:flex; gap:8px; justify-content:center;">
       <button id="confirmModalCancel" style="flex:0">Cancel</button>
       <button id="confirmModalOk" class="primary" style="flex:0">Confirm</button>
@@ -78,8 +98,24 @@
   </div>
 </div>
 
-<div id="apiKeyGate">
+<div id="aboutSection">
+  <img class="logo" src="https://greychain.net/wp-content/uploads/2024/01/greychainlogo-jpg.webp" alt="Greychain" />
   <h2>Agent Assist</h2>
+  <p>
+    Agent Assist is Greychain's AI-powered knowledge companion for its Omnichannel Contact Center system.
+    It reads an incoming customer conversation, searches official support procedures, past resolved tickets,
+    and knowledge submitted by your own agents, then recommends a solution with a confidence level and the
+    evidence behind it — so agents spend less time hunting for answers and more time helping customers.
+  </p>
+  <div class="contact-strip">
+    <div><strong>Tech Support</strong>(855) 93 297 843</div>
+    <div><strong>Sales</strong>(855) 95 456 564</div>
+    <div><strong>Office</strong>Borey New World Chouk Meas, No.98, St F, Phnom Penh, Cambodia</div>
+  </div>
+</div>
+
+<div id="apiKeyGate">
+  <h2>Sign In</h2>
   <div id="gate-email">
     <div id="gate-email-step1">
       <p class="meta" style="color:var(--text-muted)">Enter your email to receive a login code</p>
@@ -132,6 +168,7 @@
             <option value="updated_asc">Oldest updated</option>
             <option value="title_asc">Title A-Z</option>
             <option value="title_desc">Title Z-A</option>
+            <option value="id_asc">ID</option>
           </select>
         </div>
       </div>
@@ -181,6 +218,7 @@
             <option value="updated_asc">Oldest updated</option>
             <option value="title_asc">Title A-Z</option>
             <option value="title_desc">Title Z-A</option>
+            <option value="id_asc">ID</option>
           </select>
         </div>
       </div>
@@ -573,11 +611,15 @@ async function loadArticleList(status, ids) {
             ? `<button class="small primary" onclick="restoreArticle('${a.id}')">Restore</button>`
             : `<button class="small danger" onclick="archiveArticle('${a.id}')">Archive</button>`;
           return `
-            <div class="card">
+            <div class="card kb-row" id="kb-${a.id}">
               <span class="badge ${a.source === 'official' ? 'official' : 'promoted'}">${a.source}</span>
-              <h3 style="margin-top:6px">${escapeHtml(a.title)}</h3>
-              <div class="meta">${escapeHtml(categoryLabel)} · updated ${new Date(a.updated_at).toLocaleString()}</div>
-              ${actionButton}
+              <span class="kb-row-title">${escapeHtml(a.title)}</span>
+              <span class="kb-row-meta">${escapeHtml(categoryLabel)} · updated ${new Date(a.updated_at).toLocaleString()}</span>
+              <span class="kb-id kb-row-id-col" title="${escapeAttr(a.id)}">${shortId(a.id)}</span>
+              <div class="kb-row-actions">
+                <button class="small" onclick="startEditArticle('${a.id}', '${status}')">Edit</button>
+                ${actionButton}
+              </div>
             </div>
           `;
         }).join('')
@@ -587,8 +629,16 @@ async function loadArticleList(status, ids) {
   }
 }
 
+// Shared with startEditArticle/saveEditArticle so the KB "Edit" flow knows
+// which search/category/sort/list/status element ids to reload against,
+// whether the article being edited is on the published or archived tab.
+const LIST_IDS = {
+  published: { search: 'kbSearch', category: 'kbCategory', sort: 'kbSort', list: 'kbList', status: 'kbStatus' },
+  archived: { search: 'archivedSearch', category: 'archivedCategory', sort: 'archivedSort', list: 'archivedList', status: 'archivedStatus' },
+};
+
 async function loadKb() {
-  return loadArticleList('published', { search: 'kbSearch', category: 'kbCategory', sort: 'kbSort', list: 'kbList', status: 'kbStatus' });
+  return loadArticleList('published', LIST_IDS.published);
 }
 
 let archivedSearchDebounce = null;
@@ -598,7 +648,82 @@ function debouncedLoadArchived() {
 }
 
 async function loadArchived() {
-  return loadArticleList('archived', { search: 'archivedSearch', category: 'archivedCategory', sort: 'archivedSort', list: 'archivedList', status: 'archivedStatus' });
+  return loadArticleList('archived', LIST_IDS.archived);
+}
+
+// Builds <option>/<optgroup> markup for a category <select>, mirroring
+// buildCategorySelects()'s optionsHtml() but standalone so it can be called
+// on demand when an edit form is opened (buildCategorySelects only runs on
+// tab switch / after a categories CRUD action).
+function categoryOptionsHtml(selectedId) {
+  const parents = CATEGORY_TREE.filter((c) => !c.parent_id).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const childrenOf = (parentId) => CATEGORY_TREE.filter((c) => c.parent_id === parentId).slice().sort((a, b) => a.name.localeCompare(b.name));
+  let html = '<option value="">No category</option>';
+  for (const parent of parents) {
+    html += `<optgroup label="${escapeAttr(parent.name)}">`;
+    html += `<option value="${parent.id}"${String(parent.id) === String(selectedId) ? ' selected' : ''}>All ${escapeHtml(parent.name)}</option>`;
+    for (const kid of childrenOf(parent.id)) {
+      html += `<option value="${kid.id}"${String(kid.id) === String(selectedId) ? ' selected' : ''}>— ${escapeHtml(kid.name)}</option>`;
+    }
+    html += '</optgroup>';
+  }
+  return html;
+}
+
+// Reformats an already-stored "Steps to resolve: 1. X 2. Y" block onto one
+// line per step for display in the edit textarea - handles both old
+// articles saved before assembleKnowledgeContent joined steps with a
+// newline (squished onto one line) and new ones (already stacked), so
+// opening Edit always shows steps stacked regardless of when the article
+// was created. Leaves body text with no "Steps to resolve:" section (or
+// only one/zero steps) untouched.
+function reformatStepsForDisplay(body) {
+  const match = body.match(/^([\s\S]*steps to resolve:\s*)([\s\S]*)$/i);
+  if (!match) return body;
+  const [, prefix, stepsText] = match;
+  const steps = stepsText.split(/\s+(?=\d+\.\s)/).map((s) => s.trim()).filter(Boolean);
+  if (steps.length <= 1) return body;
+  return prefix + steps.join('\n');
+}
+
+async function startEditArticle(id, status) {
+  const ids = LIST_IDS[status];
+  try {
+    const article = await api(`/kb/${id}`);
+    const card = document.getElementById(`kb-${id}`);
+    if (!card) return;
+    card.outerHTML = `
+      <div class="card" id="kb-${id}">
+        <span class="badge ${article.source === 'official' ? 'official' : 'promoted'}">${article.source} · editing</span>
+        <input id="edit-kb-title-${id}" value="${escapeAttr(article.title)}" placeholder="Title" style="margin-top:6px" />
+        <div class="row">
+          <select id="edit-kb-category-${id}">${categoryOptionsHtml(article.category_id)}</select>
+        </div>
+        <textarea id="edit-kb-body-${id}" class="kb-edit-body" spellcheck="true" lang="en">${escapeHtml(reformatStepsForDisplay(article.body))}</textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="small primary" onclick="saveEditArticle('${id}', '${status}')">Save</button>
+          <button class="small" onclick="loadArticleList('${status}', LIST_IDS['${status}'])">Cancel</button>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    showStatus(ids.status, false, err.message);
+  }
+}
+
+async function saveEditArticle(id, status) {
+  const ids = LIST_IDS[status];
+  const title = document.getElementById(`edit-kb-title-${id}`).value.trim();
+  const categoryId = document.getElementById(`edit-kb-category-${id}`).value || null;
+  const body = document.getElementById(`edit-kb-body-${id}`).value.trim();
+  if (!title || !body) return showStatus(ids.status, false, 'Title and body are required.');
+  try {
+    await api(`/kb/${id}`, { method: 'PUT', body: JSON.stringify({ title, body, categoryId }) });
+    showStatus(ids.status, true, 'Article updated.');
+    loadArticleList(status, ids);
+  } catch (err) {
+    showStatus(ids.status, false, err.message);
+  }
 }
 
 async function restoreArticle(id) {
@@ -616,6 +741,7 @@ async function createArticle() {
   const categoryId = document.getElementById('newCategoryId').value || null;
   const body = document.getElementById('newBody').value.trim();
   if (!title || !body) return showStatus('kbStatus', false, 'Title and body are required.');
+  if (!(await confirmIfDuplicates(title, 'Create'))) return;
   try {
     await api('/kb', { method: 'POST', body: JSON.stringify({ title, categoryId, body }) });
     document.getElementById('newTitle').value = '';
@@ -783,6 +909,12 @@ async function promoteSubmission(id) {
   const reviewerId = await getReviewerId();
   if (!reviewerId) return;
   try {
+    const subs = await api('/knowledge/pending');
+    const sub = subs.find((s) => s.id === id);
+    if (sub) {
+      const { title } = parseSubmissionContent(sub.content);
+      if (!(await confirmIfDuplicates(title, 'Promote'))) return;
+    }
     await api(`/knowledge/${id}/promote`, { method: 'POST', body: JSON.stringify({ reviewedByUserId: reviewerId }) });
     showStatus('pendingStatus', true, 'Promoted to knowledge base.');
     loadPending();
@@ -882,6 +1014,35 @@ async function rotateApiKey() {
   } catch (err) {
     showStatus('settingsStatus', false, err.message);
   }
+}
+
+// First 8 chars of the article's UUID - short enough to read out over the
+// phone/chat ("check article a3f9c112"), full id still available via the
+// element's title="" tooltip for anyone who needs to paste the exact value.
+function shortId(id) {
+  return (id || '').slice(0, 8);
+}
+
+// Fuzzy-matches a candidate title against existing published articles using
+// the same ILIKE + pg_trgm search /kb already supports - surfaces likely
+// duplicates (including near-misses like "Cant login" vs "Can't login")
+// before a new article is created or a submission promoted. Best-effort:
+// a failed lookup just means no warning shown, never blocks the save.
+async function findPossibleDuplicates(title, excludeId) {
+  if (!title || !title.trim()) return [];
+  try {
+    const results = await api(`/kb?search=${encodeURIComponent(title.trim())}&status=published`);
+    return results.filter((a) => a.id !== excludeId);
+  } catch {
+    return [];
+  }
+}
+
+async function confirmIfDuplicates(title, actionLabel) {
+  const dupes = await findPossibleDuplicates(title);
+  if (!dupes.length) return true;
+  const list = dupes.map((d) => `• ${d.title} (ID ${shortId(d.id)})`).join('\n');
+  return themedConfirm(`Possible duplicate(s) already in the KB:\n${list}\n\n${actionLabel} anyway?`);
 }
 
 function escapeHtml(str) {
