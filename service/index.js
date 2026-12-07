@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const { Pool } = require('pg');
 const { randomUUID, randomBytes } = require('crypto');
-const { embed } = require('./embeddings');
+const { embed, provider: embeddingsProvider, dimensions: embeddingDims } = require('./embeddings');
 const { getSetting, setSetting, setEncryptedSetting, decryptSecret, sendLoginCode, sendTestEmail } = require('./notify');
 
 const PORT = process.env.PORT || 3000;
@@ -189,7 +189,7 @@ app.use(require('./generate')({ pool, embedAndStore, assembleKnowledgeContent })
 // re-run later (see /kb/:id/reembed below for backfilling one at a time).
 async function embedAndStore(table, id, text) {
   try {
-    const vector = await embed(text);
+    const vector = await embed(text, 'passage');
     const vectorLiteral = `[${vector.join(',')}]`;
     await pool.query(`UPDATE ${table} SET embedding = $1::vector WHERE id = $2`, [vectorLiteral, id]);
     return true;
@@ -402,6 +402,32 @@ app.delete('/kb/:id', async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'not found' });
     res.json({ archived: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Embeds every article and case that has no vector yet (or all of them with ?all=1, e.g. after
+// switching embedding model). Also runs by itself shortly after startup, so articles saved while
+// embeddings were unavailable heal on the next restart.
+async function backfillEmbeddings({ all = false } = {}) {
+  const done = { kb_articles: 0, resolved_cases: 0, failed: 0 };
+  const sets = [
+    ['kb_articles', `SELECT id, title || E'\n\n' || body AS text FROM kb_articles WHERE status <> 'archived'`],
+    ['resolved_cases', `SELECT id, concat_ws(E'\n', problem_summary, symptoms, diagnosis, actions_taken, resolution) AS text FROM resolved_cases`],
+  ];
+  for (const [table, sql] of sets) {
+    const { rows } = await pool.query(all ? sql : `${sql} ${table === 'kb_articles' ? 'AND' : 'WHERE'} embedding IS NULL`);
+    for (const r of rows) {
+      if (await embedAndStore(table, r.id, r.text)) done[table] += 1; else done.failed += 1;
+    }
+  }
+  return done;
+}
+
+app.post('/kb/reembed-all', async (req, res) => {
+  try {
+    res.json(await backfillEmbeddings({ all: req.query.all === '1' }));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -666,3 +692,11 @@ app.get('/admin/me', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`agent-assist service listening on :${PORT}`);
 });
+
+// Fill in any missing vectors once the service is up (see backfillEmbeddings above).
+setTimeout(() => {
+  backfillEmbeddings()
+    .then((d) => { if (d.kb_articles || d.resolved_cases || d.failed) console.log(`[assist] embeddings backfill (${embeddingsProvider}, ${embeddingDims} dims):`, JSON.stringify(d)); })
+    .catch((err) => console.error('[assist] embeddings backfill failed:', err.message));
+}, 5000);
+

@@ -1,4 +1,6 @@
 CREATE EXTENSION IF NOT EXISTS vector;
+-- Vectors are 384-wide for the local multilingual-e5-small model (service/embeddings.js). hnsw, not
+-- ivfflat: ivfflat with 100 lists on a few dozen rows misses good matches.
 
 CREATE TABLE kb_articles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -9,12 +11,12 @@ CREATE TABLE kb_articles (
   status TEXT NOT NULL DEFAULT 'published',
   submitted_by_user_id UUID,
   reviewed_by_user_id UUID,
-  embedding VECTOR(1536),
+  embedding VECTOR(384),
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX kb_articles_embedding_idx ON kb_articles
-  USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+  USING hnsw (embedding vector_cosine_ops);
 
 CREATE TABLE resolved_cases (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -26,11 +28,11 @@ CREATE TABLE resolved_cases (
   resolution TEXT NOT NULL,
   resolution_successful BOOLEAN,
   category TEXT,
-  embedding VECTOR(1536),
+  embedding VECTOR(384),
   indexed_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX resolved_cases_embedding_idx ON resolved_cases
-  USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+  USING hnsw (embedding vector_cosine_ops);
 
 CREATE TABLE recommendations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

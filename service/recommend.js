@@ -2,7 +2,7 @@ const express = require('express');
 const { randomUUID } = require('crypto');
 const router = express.Router();
 
-const { embed } = require('./embeddings');
+const { embed, calibrate } = require('./embeddings');
 const llm = require('./llm');
 
 const SYSTEM_PROMPT = `You are an assistant helping a customer support agent solve a technical
@@ -122,7 +122,7 @@ async function queueFallbackForReview(pool, parsed) {
   );
   // Best-effort embedding, same as /kb - the article is saved either way.
   try {
-    const vector = await embed(`${title}\n\n${content}`);
+    const vector = await embed(`${title}\n\n${content}`, 'passage');
     await pool.query('UPDATE kb_articles SET embedding = $1::vector WHERE id = $2', [`[${vector.join(',')}]`, id]);
   } catch (err) {
     console.error(`[assist] embedding failed for kb_articles/${id}:`, err.message);
@@ -336,7 +336,7 @@ module.exports = function (pool) {
 
     let queryEmbedding;
     try {
-      queryEmbedding = await embed(problemStatement);
+      queryEmbedding = await embed(problemStatement, 'query');
     } catch (err) {
       // Embeddings not configured yet, or the provider call failed - this
       // is a "can't help right now" state, not a server error. Same
@@ -361,7 +361,9 @@ module.exports = function (pool) {
          LIMIT 5`,
         [vectorLiteral]
       );
-      kbArticles = kbResult.rows.filter((r) => r.similarity >= SIMILARITY_THRESHOLD);
+      // similarity on a 0-1 match-quality scale whichever model made the vectors (see calibrate)
+      kbArticles = kbResult.rows.map((r) => ({ ...r, similarity: calibrate(Number(r.similarity)) }))
+        .filter((r) => r.similarity >= SIMILARITY_THRESHOLD);
 
       const caseResult = await pool.query(
         `SELECT id, problem_summary, resolution, resolution_successful,
@@ -372,7 +374,8 @@ module.exports = function (pool) {
          LIMIT 10`,
         [vectorLiteral]
       );
-      cases = caseResult.rows.filter((r) => r.similarity >= SIMILARITY_THRESHOLD);
+      cases = caseResult.rows.map((r) => ({ ...r, similarity: calibrate(Number(r.similarity)) }))
+        .filter((r) => r.similarity >= SIMILARITY_THRESHOLD);
     } catch (err) {
       return res.status(500).json({ error: `retrieval query failed: ${err.message}` });
     }
@@ -404,7 +407,7 @@ module.exports = function (pool) {
     let parsed;
     try {
       const raw = await llm.complete(SYSTEM_PROMPT, userMessage, { model: MODEL, maxTokens: 1024 });
-      parsed = JSON.parse(raw);
+      parsed = parseJsonObject(raw); // Claude often wraps the JSON in a ```json fence
     } catch (err) {
       return res.status(502).json({ error: `LLM call failed: ${err.message}` });
     }
