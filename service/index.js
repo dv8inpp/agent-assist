@@ -318,6 +318,55 @@ app.delete('/categories/:id', async (req, res) => {
   }
 });
 
+// Knowledge base settings and counts for the contact center's Knowledge base page.
+// fallbackSave: what happens to general-knowledge answers (see recommend.js fallbackSaveMode).
+app.get('/kb/settings', async (req, res) => {
+  try {
+    const stored = await getSetting(pool, 'AI_FALLBACK_SAVE');
+    const fallbackSave = ['publish', 'review', 'off'].includes(stored) ? stored
+      : ((process.env.ASSIST_FALLBACK_SAVE || 'publish').toLowerCase() === 'review' ? 'review' : 'publish');
+    const { rows: [counts] } = await pool.query(
+      `SELECT COUNT(*) FILTER (WHERE status = 'published')::int AS published,
+              COUNT(*) FILTER (WHERE status = 'archived')::int AS archived,
+              COUNT(*) FILTER (WHERE status = 'published' AND embedding IS NULL)::int AS not_indexed,
+              (SELECT COUNT(*)::int FROM agent_knowledge_submissions WHERE status = 'pending') AS pending
+         FROM kb_articles`);
+    res.json({ fallbackSave, ...counts });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/kb/settings', async (req, res) => {
+  try {
+    const { fallbackSave } = req.body || {};
+    if (!['publish', 'review', 'off'].includes(fallbackSave)) return res.status(400).json({ error: 'fallbackSave must be publish, review or off' });
+    await setSetting(pool, 'AI_FALLBACK_SAVE', fallbackSave);
+    res.json({ fallbackSave });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Rename a category or move it under another parent (one level of nesting, like POST)
+app.put('/categories/:id', async (req, res) => {
+  try {
+    const { name, parentId } = req.body || {};
+    if (name !== undefined && !String(name).trim()) return res.status(400).json({ error: 'name is required' });
+    if (parentId === req.params.id) return res.status(400).json({ error: 'a category cannot be its own parent' });
+    const { rows } = await pool.query(
+      `UPDATE categories SET name = COALESCE($1, name), parent_id = CASE WHEN $3 THEN $2 ELSE parent_id END
+        WHERE id = $4 RETURNING *`,
+      [name !== undefined ? String(name).trim() : null, parentId || null, parentId !== undefined, req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'not found' });
+    await pool.query('UPDATE kb_articles SET category = $1 WHERE category_id = $2', [rows[0].name, rows[0].id]);
+    res.json(rows[0]);
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'a category with this name already exists at this level' });
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/kb/:id', async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM kb_articles WHERE id = $1', [req.params.id]);

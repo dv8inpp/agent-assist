@@ -3,6 +3,7 @@ const { randomUUID } = require('crypto');
 const router = express.Router();
 
 const { embed, calibrate } = require('./embeddings');
+const { getSetting } = require('./notify');
 const llm = require('./llm');
 
 const SYSTEM_PROMPT = `You are an assistant helping a customer support agent solve a technical
@@ -45,7 +46,15 @@ const PROMPT_VERSION = 'v1';
 // KB as source 'ai_fallback'; 'review' queues it in Pending Submissions.
 const GENERAL_FALLBACK_ENABLED = (process.env.ASSIST_GENERAL_FALLBACK || 'on').toLowerCase() !== 'off';
 const GENERAL_PROMPT_VERSION = 'general-v1';
-const FALLBACK_SAVE_MODE = (process.env.ASSIST_FALLBACK_SAVE || 'publish').toLowerCase() === 'review' ? 'review' : 'publish';
+// What happens to a general-knowledge answer: 'publish' (straight into the KB), 'review' (an agent
+// submission waiting for approval) or 'off' (not kept). Set from the contact center's Knowledge base
+// page (settings.AI_FALLBACK_SAVE); ASSIST_FALLBACK_SAVE in .env is only the default before that.
+const FALLBACK_SAVE_MODES = ['publish', 'review', 'off'];
+async function fallbackSaveMode(pool) {
+  const stored = await getSetting(pool, 'AI_FALLBACK_SAVE').catch(() => null);
+  if (FALLBACK_SAVE_MODES.includes(stored)) return stored;
+  return (process.env.ASSIST_FALLBACK_SAVE || 'publish').toLowerCase() === 'review' ? 'review' : 'publish';
+}
 const AI_SOURCES = ['ai_fallback', 'ai_generated'];
 const AI_ARTICLE_NOTICE = 'From an unreviewed AI-generated KB article. Verify before using.';
 const AI_FALLBACK_USER_ID = '00000000-0000-4000-8000-0000000000a2';
@@ -89,6 +98,8 @@ function parseJsonObject(raw) {
 }
 
 async function queueFallbackForReview(pool, parsed) {
+  const mode = await fallbackSaveMode(pool);
+  if (mode === 'off') return null;
   const title = (parsed.kb_title || parsed.problem_identified || '').trim().slice(0, 120);
   const steps = (parsed.recommended_procedure || []).map((s) => String(s).trim()).filter(Boolean);
   if (!title || !steps.length) return null;
@@ -107,7 +118,7 @@ async function queueFallbackForReview(pool, parsed) {
   if (dupe.rows.length) return null;
   const content = `Title: ${title}\n\nSymptoms: ${(parsed.suggested_resolution || '').trim()}\n\nSteps to resolve: ${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
   const id = randomUUID();
-  if (FALLBACK_SAVE_MODE === 'review') {
+  if (mode === 'review') {
     await pool.query(
       `INSERT INTO agent_knowledge_submissions (id, submitted_by_user_id, submitted_by_name, content)
        VALUES ($1, $2, $3, $4)`,
