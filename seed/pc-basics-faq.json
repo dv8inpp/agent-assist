@@ -1,0 +1,781 @@
+[
+  {
+    "id": "pc-no-power",
+    "title": "PC or laptop will not turn on",
+    "category": "PC Support > Power & Boot",
+    "keywords": [
+      "no power",
+      "won't turn on",
+      "dead",
+      "no lights",
+      "not starting"
+    ],
+    "symptoms": "Pressing the power button does nothing. No lights, no fans, no sound.",
+    "steps": [
+      "Confirm the power cable is firmly seated at both the PC and the wall.",
+      "Try a different wall socket; bypass any power strip or UPS.",
+      "Check the switch on the back of a desktop power supply is ON (I, not O).",
+      "Laptop: connect the charger and wait 15 minutes, then try again. Check whether the charger LED lights.",
+      "Laptop: unplug charger, hold power button 30 seconds to drain residual power, reconnect charger, try again.",
+      "Ask if there was a recent power cut, storm or liquid spill."
+    ],
+    "escalate": [
+      "No lights or fans after all steps (likely PSU, charger or motherboard).",
+      "Liquid spill or burning smell - advise customer to unplug and not use it."
+    ]
+  },
+  {
+    "id": "pc-power-no-display",
+    "title": "PC powers on but screen stays black",
+    "category": "PC Support > Display",
+    "keywords": [
+      "no display",
+      "black screen",
+      "no signal",
+      "monitor blank",
+      "fans spin no picture"
+    ],
+    "symptoms": "Fans and lights come on but the monitor shows nothing or 'No Signal'.",
+    "steps": [
+      "Check the monitor is powered on and its power LED is lit.",
+      "Reseat the video cable at both ends (HDMI/DisplayPort/VGA).",
+      "Use the monitor's Input/Source button to select the correct input.",
+      "Desktop with a graphics card: make sure the cable is plugged into the graphics card, not the motherboard port.",
+      "Try a different cable or a different monitor/TV if available.",
+      "Laptop: press Win+P then Enter, or shine a torch at the screen to check for a faint image (backlight fault).",
+      "Hold power 10 seconds to force off, wait, and power on again."
+    ],
+    "escalate": [
+      "Repeated beeps at startup (hardware fault code).",
+      "Faint image visible only with torch (backlight/screen hardware).",
+      "No picture on any monitor or cable."
+    ]
+  },
+  {
+    "id": "pc-startup-beeps",
+    "title": "PC beeps on startup and does not boot",
+    "category": "PC Support > Power & Boot",
+    "keywords": [
+      "beeps",
+      "beep codes",
+      "beeping",
+      "post error"
+    ],
+    "symptoms": "PC makes a series of beeps when switched on and does not start Windows.",
+    "steps": [
+      "Ask the customer to count the beeps and note the pattern (long/short).",
+      "Record the PC make/model.",
+      "If recently moved or opened, a loose RAM stick or card is the most common cause."
+    ],
+    "escalate": [
+      "Always escalate - beep codes indicate hardware (RAM, graphics, motherboard). Record the pattern and model on the ticket."
+    ]
+  },
+  {
+    "id": "pc-random-restart",
+    "title": "PC restarts or shuts down by itself",
+    "category": "PC Support > Power & Boot",
+    "keywords": [
+      "random restart",
+      "shuts down",
+      "turns off by itself",
+      "reboots randomly"
+    ],
+    "symptoms": "PC turns off or restarts without warning, sometimes under load.",
+    "steps": [
+      "Check the PC is not overheating: vents clear, fans spinning, not sitting on a bed or carpet.",
+      "Check power cable and socket; try a different socket.",
+      "Check whether Windows Update is restarting it: Settings > Windows Update > Update history.",
+      "Note any blue screen before the restart (see Blue screen article).",
+      "Ask whether it happens with a specific program or game."
+    ],
+    "escalate": [
+      "Restarts continue with good ventilation and power (PSU, overheating or hardware).",
+      "Burning smell or very hot case."
+    ]
+  },
+  {
+    "id": "pc-bsod",
+    "title": "Blue screen error (BSOD)",
+    "category": "PC Support > Software & OS",
+    "keywords": [
+      "blue screen",
+      "bsod",
+      "stop code",
+      "your pc ran into a problem",
+      "crash"
+    ],
+    "symptoms": "Windows shows a blue screen with a sad face and a stop code, then restarts.",
+    "steps": [
+      "Ask the customer to photograph or note the stop code (e.g. MEMORY_MANAGEMENT, IRQL_NOT_LESS_OR_EQUAL).",
+      "Ask what changed recently: new device, driver, update or software.",
+      "If a new USB device was just connected, unplug it and restart.",
+      "If Windows starts: run Windows Update and install pending updates.",
+      "If it happened once and not again, monitor and close if stable."
+    ],
+    "escalate": [
+      "Blue screen repeats more than once.",
+      "Windows cannot start at all.",
+      "Stop code mentions disk, memory or CRITICAL_PROCESS_DIED."
+    ]
+  },
+  {
+    "id": "pc-slow",
+    "title": "Computer is running slowly",
+    "category": "PC Support > Performance",
+    "keywords": [
+      "slow",
+      "sluggish",
+      "lagging",
+      "takes forever",
+      "slow computer"
+    ],
+    "symptoms": "Programs take a long time to open, the PC is generally slow or freezes briefly.",
+    "steps": [
+      "Restart the PC (not just sleep) - many slow PCs have not been restarted in weeks.",
+      "Open Task Manager (Ctrl+Shift+Esc), sort by CPU, then Memory, then Disk; note anything using a high percentage.",
+      "Close unneeded programs and browser tabs.",
+      "Task Manager > Startup apps: disable non-essential items.",
+      "Check free disk space in File Explorer > This PC; under 10% free causes slowness (see Disk full article).",
+      "Check Windows Update is not installing in the background.",
+      "Run a full antivirus scan if usage is high with no obvious cause."
+    ],
+    "escalate": [
+      "Disk shows 100% constantly on an older hard drive (possible failing drive or SSD upgrade candidate).",
+      "Unknown processes using high CPU (possible malware)."
+    ]
+  },
+  {
+    "id": "pc-frozen",
+    "title": "Computer or program frozen / not responding",
+    "category": "PC Support > Performance",
+    "keywords": [
+      "frozen",
+      "not responding",
+      "hang",
+      "stuck",
+      "unresponsive"
+    ],
+    "symptoms": "Screen stops updating, mouse may move but nothing responds, or one program shows 'Not Responding'.",
+    "steps": [
+      "Wait 1-2 minutes - it may be busy.",
+      "Single program: Ctrl+Shift+Esc > select the program > End task.",
+      "Whole PC: press Ctrl+Alt+Del; if the menu appears, choose Task Manager or Restart.",
+      "If nothing responds, hold the power button 10 seconds to force off, then start again. Warn that unsaved work may be lost.",
+      "After restart, check if it recurs with a specific program."
+    ],
+    "escalate": [
+      "Freezes repeatedly with no clear cause.",
+      "Freezes together with clicking/grinding noise from the PC."
+    ]
+  },
+  {
+    "id": "pc-slow-boot",
+    "title": "PC takes very long to start",
+    "category": "PC Support > Performance",
+    "keywords": [
+      "slow boot",
+      "slow startup",
+      "takes long to start"
+    ],
+    "symptoms": "From power on to usable desktop takes several minutes.",
+    "steps": [
+      "Check Task Manager > Startup apps and disable non-essential items.",
+      "Check for a pending Windows Update ('Updating, do not turn off').",
+      "Unplug USB drives and external disks, then restart.",
+      "Check free disk space."
+    ],
+    "escalate": [
+      "Still very slow after startup items disabled (likely old hard drive)."
+    ]
+  },
+  {
+    "id": "pc-overheating",
+    "title": "PC is hot or fan is very loud",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "overheating",
+      "hot",
+      "loud fan",
+      "fan noise",
+      "noisy"
+    ],
+    "symptoms": "Fan runs loud constantly, case or laptop base is hot, may slow down or shut off.",
+    "steps": [
+      "Make sure vents are not blocked; laptop on a hard flat surface, not bed or lap.",
+      "Check Task Manager for a program using high CPU and close it.",
+      "Move the PC away from direct sun or heat; room temperature matters.",
+      "Desktop: dust buildup is common - recommend cleaning by a technician."
+    ],
+    "escalate": [
+      "Fan grinding or clicking.",
+      "PC shuts down from heat.",
+      "Fan not spinning at all."
+    ]
+  },
+  {
+    "id": "pc-no-internet",
+    "title": "No internet connection",
+    "category": "PC Support > Network",
+    "keywords": [
+      "no internet",
+      "offline",
+      "cannot connect",
+      "no network",
+      "no connection"
+    ],
+    "symptoms": "Websites will not load; network icon shows a globe, X or 'No internet'.",
+    "steps": [
+      "Check whether other devices on the same network have internet. If none do, the issue is the router/ISP.",
+      "Restart the router/modem: unplug 30 seconds, plug back in, wait 2-3 minutes.",
+      "Restart the PC.",
+      "Wired: check the network cable is clicked in at both ends and the port light is on.",
+      "Wi-Fi: check Wi-Fi is on and Airplane mode is off.",
+      "Run Settings > Network & Internet > Network troubleshooter.",
+      "Try a website by a different name to rule out a single site being down."
+    ],
+    "escalate": [
+      "No device on the site has internet after router restart (ISP or network fault).",
+      "Only this PC fails on both cable and Wi-Fi (adapter/driver)."
+    ]
+  },
+  {
+    "id": "pc-wifi-drops",
+    "title": "Wi-Fi keeps disconnecting or is weak",
+    "category": "PC Support > Network",
+    "keywords": [
+      "wifi drops",
+      "wifi disconnects",
+      "weak signal",
+      "unstable wifi",
+      "slow wifi"
+    ],
+    "symptoms": "Wi-Fi connects but drops out, is slow, or signal bars are low.",
+    "steps": [
+      "Ask how far the PC is from the router and through how many walls; move closer to test.",
+      "Forget the network and reconnect: Settings > Network & Internet > Wi-Fi > Manage known networks.",
+      "Restart the router.",
+      "Check if other devices also drop (router issue) or only this PC.",
+      "Disable power saving on the Wi-Fi adapter: Device Manager > Network adapters > adapter > Power Management > untick 'Allow the computer to turn off this device'."
+    ],
+    "escalate": [
+      "Only this PC drops in all locations (adapter or driver).",
+      "Whole site affected (network/ISP)."
+    ]
+  },
+  {
+    "id": "pc-one-site",
+    "title": "One website or app will not load",
+    "category": "PC Support > Network",
+    "keywords": [
+      "website not loading",
+      "site down",
+      "page won't load",
+      "can't open website"
+    ],
+    "symptoms": "Most sites work but one site or web app fails or shows an error.",
+    "steps": [
+      "Try the site in a private/incognito window.",
+      "Try a different browser.",
+      "Clear browser cache: Ctrl+Shift+Delete > cached images and files.",
+      "Check whether the site is down for others (ask a colleague or check the service's status page).",
+      "Note the exact error message (e.g. 404, 500, certificate error)."
+    ],
+    "escalate": [
+      "Certificate or security warning on a business site.",
+      "Internal company system unavailable to multiple users."
+    ]
+  },
+  {
+    "id": "pc-no-sound",
+    "title": "No sound from speakers or headset",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "no sound",
+      "no audio",
+      "speakers not working",
+      "headset no sound",
+      "muted"
+    ],
+    "symptoms": "Nothing plays through speakers or headset.",
+    "steps": [
+      "Check volume is up and not muted (speaker icon in taskbar) and the app's own volume.",
+      "Click the speaker icon and choose the correct output device (speakers vs headset).",
+      "Check speakers are powered on and cables plugged into the green audio port or USB.",
+      "Unplug and replug a USB/Bluetooth headset.",
+      "Run Settings > System > Sound > Troubleshoot.",
+      "Restart the PC."
+    ],
+    "escalate": [
+      "No output devices listed at all (driver issue)."
+    ]
+  },
+  {
+    "id": "pc-mic-webcam",
+    "title": "Microphone or webcam not working in calls",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "microphone",
+      "mic not working",
+      "webcam",
+      "camera not working",
+      "teams",
+      "zoom",
+      "can't hear me"
+    ],
+    "symptoms": "Others cannot hear or see the user in Teams, Zoom, browser calls, etc.",
+    "steps": [
+      "Check the device is not muted: physical mute button on headset, mute in the call app.",
+      "Laptop webcam: check for a privacy shutter or camera key (often F-key with camera icon).",
+      "In the call app's settings, select the correct microphone and camera.",
+      "Windows privacy: Settings > Privacy & security > Camera / Microphone - allow access for apps and desktop apps.",
+      "Close other apps that may be using the camera.",
+      "Unplug and replug USB devices; restart the PC."
+    ],
+    "escalate": [
+      "Device not shown in Device Manager at all."
+    ]
+  },
+  {
+    "id": "pc-keyboard-mouse",
+    "title": "Keyboard or mouse not working",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "keyboard not working",
+      "mouse not working",
+      "no cursor",
+      "wireless mouse",
+      "keys not responding"
+    ],
+    "symptoms": "Keyboard does not type or mouse pointer does not move.",
+    "steps": [
+      "Wired: unplug and plug into a different USB port.",
+      "Wireless: replace or recharge batteries, check the on/off switch, reseat the USB receiver.",
+      "Bluetooth: turn the device off/on and reconnect in Settings > Bluetooth & devices.",
+      "Laptop touchpad: check the touchpad toggle key (often F-key with touchpad icon).",
+      "Restart the PC (can use the power button if neither device works)."
+    ],
+    "escalate": [
+      "Laptop built-in keyboard dead after restart.",
+      "Liquid spilled on keyboard."
+    ]
+  },
+  {
+    "id": "pc-wrong-characters",
+    "title": "Keyboard types wrong characters or numbers",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "wrong characters",
+      "wrong letters",
+      "keyboard layout",
+      "numbers instead of letters",
+      "@ and quote swapped"
+    ],
+    "symptoms": "Keys produce the wrong symbols, letters type as numbers, or symbols like @ and \" are swapped.",
+    "steps": [
+      "Check the language/layout indicator in the taskbar (e.g. ENG US/UK, KHM); switch with Win+Space.",
+      "Remove unwanted layouts: Settings > Time & language > Language & region.",
+      "Laptop typing numbers instead of letters: press Num Lock or Fn+Num Lock.",
+      "Check Caps Lock is off."
+    ],
+    "escalate": [
+      "Specific keys do not work in any layout (hardware)."
+    ]
+  },
+  {
+    "id": "pc-usb-not-recognised",
+    "title": "USB device not recognised",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "usb not recognized",
+      "usb not working",
+      "flash drive",
+      "device not detected"
+    ],
+    "symptoms": "A USB drive, phone or device is not detected or shows 'USB device not recognized'.",
+    "steps": [
+      "Try a different USB port, ideally directly on the PC rather than a hub or front panel.",
+      "Try the device on another PC to see if the device itself is faulty.",
+      "For a flash drive, check File Explorer > This PC and Disk Management for the drive.",
+      "Restart the PC with the device unplugged, then connect it again."
+    ],
+    "escalate": [
+      "Device works elsewhere but no USB ports work on this PC."
+    ]
+  },
+  {
+    "id": "pc-second-monitor",
+    "title": "External or second monitor not detected",
+    "category": "PC Support > Display",
+    "keywords": [
+      "second monitor",
+      "external monitor",
+      "dual screen",
+      "projector",
+      "not detected",
+      "extend display"
+    ],
+    "symptoms": "Extra monitor or projector stays black or is not listed.",
+    "steps": [
+      "Check the monitor is powered and on the correct input.",
+      "Reseat or swap the cable; check adapters/docks are powered.",
+      "Press Win+P and choose Extend or Duplicate.",
+      "Settings > System > Display > Multiple displays > Detect.",
+      "Laptop with dock: disconnect and reconnect the dock, or connect the monitor directly."
+    ],
+    "escalate": [
+      "Monitor works on another PC but this PC's port gives nothing."
+    ]
+  },
+  {
+    "id": "pc-display-flicker",
+    "title": "Screen flickering, wrong resolution or everything too big",
+    "category": "PC Support > Display",
+    "keywords": [
+      "flicker",
+      "flickering",
+      "resolution",
+      "blurry",
+      "too big",
+      "stretched"
+    ],
+    "symptoms": "Display flickers, looks blurry or stretched, or text and icons are too large or small.",
+    "steps": [
+      "Settings > System > Display: set Display resolution to the (Recommended) value.",
+      "Set Scale to the recommended percentage.",
+      "Reseat the video cable; try another cable.",
+      "Ask if it started after an update; restart the PC."
+    ],
+    "escalate": [
+      "Flicker continues on recommended settings with a good cable (graphics driver or screen hardware).",
+      "Lines or coloured bands on a laptop screen."
+    ]
+  },
+  {
+    "id": "pc-printer",
+    "title": "Printer not printing",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "printer",
+      "not printing",
+      "print queue",
+      "printer offline",
+      "stuck in queue"
+    ],
+    "symptoms": "Documents do not print, printer shows offline, or jobs are stuck.",
+    "steps": [
+      "Check printer is on, has paper and toner/ink, and shows no error on its display.",
+      "Check it is the correct printer selected in the print dialog.",
+      "Clear the queue: Settings > Bluetooth & devices > Printers & scanners > printer > Open print queue > cancel all.",
+      "Power-cycle the printer (off 30 seconds).",
+      "Network printer: check other users can print. If not, issue is the printer or network.",
+      "Restart the PC and try a test page."
+    ],
+    "escalate": [
+      "Printer shows a hardware error code or paper jam that cannot be cleared.",
+      "Shared printer offline for all users."
+    ]
+  },
+  {
+    "id": "pc-disk-full",
+    "title": "Low disk space / disk full",
+    "category": "PC Support > Files & Storage",
+    "keywords": [
+      "disk full",
+      "low disk space",
+      "storage full",
+      "no space",
+      "c drive full"
+    ],
+    "symptoms": "Warnings about low disk space; cannot save files or install updates.",
+    "steps": [
+      "Check free space: File Explorer > This PC.",
+      "Empty the Recycle Bin.",
+      "Run Settings > System > Storage > Temporary files and remove them (do NOT tick Downloads unless the user confirms).",
+      "Turn on Storage Sense in the same page.",
+      "Review Downloads and Videos for large old files with the user.",
+      "Uninstall programs no longer used: Settings > Apps > Installed apps."
+    ],
+    "escalate": [
+      "Still under 10% free after cleanup (needs larger drive or data moved)."
+    ]
+  },
+  {
+    "id": "pc-deleted-file",
+    "title": "File accidentally deleted or missing",
+    "category": "PC Support > Files & Storage",
+    "keywords": [
+      "deleted file",
+      "lost file",
+      "missing file",
+      "recover file",
+      "can't find file"
+    ],
+    "symptoms": "User cannot find a file or deleted it by mistake.",
+    "steps": [
+      "Check the Recycle Bin and restore.",
+      "Search File Explorer by name or part of the name; check Downloads and Desktop.",
+      "Office files: check File > Open > Recent and Recover Unsaved Documents.",
+      "OneDrive/SharePoint: check the online Recycle Bin.",
+      "Right-click the folder > Properties > Previous Versions (if enabled)."
+    ],
+    "escalate": [
+      "Business-critical file not recoverable (needs backup restore)."
+    ]
+  },
+  {
+    "id": "pc-disk-noise",
+    "title": "Clicking or grinding noise from PC",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "clicking",
+      "grinding",
+      "noise",
+      "hard drive noise",
+      "drive failing"
+    ],
+    "symptoms": "Repeated clicking, grinding or buzzing from inside the PC.",
+    "steps": [
+      "Advise the customer to back up important files immediately if the PC still works.",
+      "Note whether the noise matches freezing or slowness."
+    ],
+    "escalate": [
+      "Always escalate - possible failing hard drive. Minimise use until backed up."
+    ]
+  },
+  {
+    "id": "pc-windows-update-stuck",
+    "title": "Windows Update stuck or failing",
+    "category": "PC Support > Software & OS",
+    "keywords": [
+      "windows update",
+      "update stuck",
+      "update failed",
+      "working on updates",
+      "update loop"
+    ],
+    "symptoms": "Update stays at the same percentage for a long time, or fails repeatedly.",
+    "steps": [
+      "If the screen shows progress, wait at least 1-2 hours before intervening.",
+      "Check the PC is plugged in (laptop) and has internet.",
+      "If stuck with no disk activity for hours, hold power to restart; Windows usually recovers.",
+      "Settings > System > Troubleshoot > Other troubleshooters > Windows Update.",
+      "Check free disk space (updates need several GB)."
+    ],
+    "escalate": [
+      "Update fails repeatedly with the same error code (record it).",
+      "PC stuck in a restart loop."
+    ]
+  },
+  {
+    "id": "pc-app-crash",
+    "title": "Program crashes or will not open",
+    "category": "PC Support > Software & OS",
+    "keywords": [
+      "app crashes",
+      "program won't open",
+      "application error",
+      "keeps closing"
+    ],
+    "symptoms": "A specific program closes unexpectedly or fails to open.",
+    "steps": [
+      "Restart the PC.",
+      "Check for updates to the program.",
+      "Ask if it happens with one file or all files.",
+      "Office: try File > Account > Update Options; or Settings > Apps > Microsoft 365 > Modify > Quick Repair.",
+      "Note any error message exactly."
+    ],
+    "escalate": [
+      "Business application failing for multiple users.",
+      "Repair/reinstall needed and user lacks admin rights."
+    ]
+  },
+  {
+    "id": "pc-browser-issues",
+    "title": "Web browser slow, pop-ups or homepage changed",
+    "category": "PC Support > Security",
+    "keywords": [
+      "browser slow",
+      "pop ups",
+      "homepage changed",
+      "search engine changed",
+      "adware",
+      "redirect"
+    ],
+    "symptoms": "Browser is slow, shows unwanted pop-ups/ads, or homepage/search engine changed by itself.",
+    "steps": [
+      "Review browser extensions and remove any the user does not recognise.",
+      "Reset browser settings (Chrome/Edge: Settings > Reset settings).",
+      "Clear cache and cookies.",
+      "Run a full antivirus scan.",
+      "Advise not to click on pop-ups claiming the PC is infected or asking to call a number."
+    ],
+    "escalate": [
+      "Pop-ups persist after reset and scan (likely malware)."
+    ]
+  },
+  {
+    "id": "pc-malware-suspect",
+    "title": "Suspected virus, malware or scam",
+    "category": "PC Support > Security",
+    "keywords": [
+      "virus",
+      "malware",
+      "hacked",
+      "ransomware",
+      "scam",
+      "tech support scam",
+      "files encrypted"
+    ],
+    "symptoms": "Strange behaviour, ransom message, files renamed/encrypted, or user was contacted by a fake support caller.",
+    "steps": [
+      "Ransom message or encrypted files: tell the user to disconnect from the network (unplug cable / turn off Wi-Fi) immediately and NOT turn the PC off or pay.",
+      "If a scammer had remote access: disconnect from internet, do not enter passwords on that PC.",
+      "Ask if any bank or card details were given - advise contacting their bank.",
+      "If no ransom: run a full antivirus scan."
+    ],
+    "escalate": [
+      "Always escalate ransomware, confirmed remote-access scams, or data theft immediately as high priority."
+    ]
+  },
+  {
+    "id": "pc-phishing",
+    "title": "Suspicious email or link clicked",
+    "category": "PC Support > Security",
+    "keywords": [
+      "phishing",
+      "suspicious email",
+      "clicked link",
+      "fake email",
+      "entered password"
+    ],
+    "symptoms": "User received a suspicious email or clicked a link / entered details on a suspicious site.",
+    "steps": [
+      "Do not open attachments or click further links.",
+      "If a password was entered: change it immediately from a different, trusted device, and on any other site using the same password.",
+      "Report the email using the company's report option or forward to IT security.",
+      "Enable multi-factor authentication if not already on."
+    ],
+    "escalate": [
+      "Password or payment details were entered.",
+      "Attachment was opened."
+    ]
+  },
+  {
+    "id": "pc-forgot-password",
+    "title": "Forgot Windows password or locked out",
+    "category": "PC Support > Accounts & Access",
+    "keywords": [
+      "forgot password",
+      "locked out",
+      "can't log in",
+      "password incorrect",
+      "account locked"
+    ],
+    "symptoms": "User cannot sign in to Windows or the account is locked.",
+    "steps": [
+      "Check Caps Lock and keyboard layout (see wrong characters article).",
+      "Microsoft account: use 'I forgot my password' on the sign-in screen or reset at account.live.com from another device.",
+      "Using a PIN: choose 'I forgot my PIN'.",
+      "Work/domain account: verify the user's identity per policy before any reset.",
+      "Account locked after too many attempts: wait the lockout period (often 15-30 minutes) or escalate."
+    ],
+    "escalate": [
+      "Domain account reset or unlock required.",
+      "Identity cannot be verified."
+    ]
+  },
+  {
+    "id": "pc-email-not-syncing",
+    "title": "Email not sending or receiving",
+    "category": "PC Support > Software & OS",
+    "keywords": [
+      "email not working",
+      "outlook not syncing",
+      "can't send email",
+      "emails stuck outbox"
+    ],
+    "symptoms": "New emails are not arriving or messages are stuck in the Outbox.",
+    "steps": [
+      "Check internet works.",
+      "Check webmail (browser) - if mail arrives there, the issue is the desktop app.",
+      "Outlook: check bottom bar for 'Working Offline' (Send/Receive > Work Offline toggle).",
+      "Check the mailbox is not full.",
+      "Restart Outlook / the PC.",
+      "Large attachment stuck in Outbox: delete or move it and retry."
+    ],
+    "escalate": [
+      "Webmail also not receiving (mail server or account issue).",
+      "Password prompt keeps repeating."
+    ]
+  },
+  {
+    "id": "pc-battery",
+    "title": "Laptop battery not charging or draining fast",
+    "category": "PC Support > Hardware & Peripherals",
+    "keywords": [
+      "battery not charging",
+      "plugged in not charging",
+      "battery drain",
+      "battery life"
+    ],
+    "symptoms": "Battery stays at the same percentage when plugged in, or empties quickly.",
+    "steps": [
+      "Check charger LED and the cable at both ends; try another wall socket.",
+      "Use the original or correct-wattage charger.",
+      "Hold power 30 seconds with charger unplugged, reconnect, retry.",
+      "Some laptops limit charging to 80% by design - check manufacturer battery settings.",
+      "Drain: set Power mode to Balanced / Best power efficiency and lower screen brightness."
+    ],
+    "escalate": [
+      "Battery swollen or case bulging - stop using and escalate immediately.",
+      "Not charging with a known-good charger."
+    ]
+  },
+  {
+    "id": "pc-date-time",
+    "title": "Wrong date or time",
+    "category": "PC Support > Software & OS",
+    "keywords": [
+      "wrong time",
+      "wrong date",
+      "clock wrong",
+      "time zone",
+      "certificate errors"
+    ],
+    "symptoms": "Clock shows the wrong time or date; may cause website security errors.",
+    "steps": [
+      "Settings > Time & language > Date & time: turn on 'Set time automatically' and 'Set time zone automatically', or choose the correct zone.",
+      "Click 'Sync now'.",
+      "If it resets after every shutdown on a desktop, the CMOS battery is likely flat."
+    ],
+    "escalate": [
+      "Time resets every power-off (CMOS battery replacement)."
+    ]
+  },
+  {
+    "id": "pc-general-triage",
+    "title": "General first steps for any PC problem",
+    "category": "PC Support > Software & OS",
+    "keywords": [
+      "general",
+      "basic troubleshooting",
+      "first steps",
+      "triage"
+    ],
+    "symptoms": "Starting point when the problem is unclear.",
+    "steps": [
+      "Ask: what exactly happens, when did it start, what changed just before?",
+      "Ask: is it one PC/user or several? One program or all?",
+      "Record exact error messages, ideally a photo or screenshot (Win+Shift+S).",
+      "Restart the PC properly (Start > Power > Restart).",
+      "Check cables, power and internet.",
+      "Check for pending Windows Update.",
+      "Match symptoms to a more specific article."
+    ],
+    "escalate": [
+      "Multiple users affected at once (likely a system or network incident - check active incidents).",
+      "Any risk of data loss or security breach."
+    ]
+  }
+]

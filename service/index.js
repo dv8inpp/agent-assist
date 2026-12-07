@@ -181,6 +181,7 @@ app.use(async (req, res, next) => {
 
 // -- Recommend endpoint + feedback (Phase 2) --
 app.use(require('./recommend')(pool));
+app.use(require('./generate')({ pool, embedAndStore, assembleKnowledgeContent }));
 
 // Best-effort embed + store. Never throws - if embeddings aren't
 // configured yet (no API key/credit), the article/case is still saved

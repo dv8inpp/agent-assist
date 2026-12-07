@@ -60,6 +60,8 @@
   .badge.official { background: rgba(59,130,246,0.2); color: #60a5fa; }
   .badge.promoted { background: rgba(22,163,74,0.2); color: var(--green); }
   .badge.pending { background: rgba(245,166,35,0.2); color: var(--accent); }
+  .badge.ai_generated { background: rgba(168,85,247,0.2); color: #c084fc; }
+  .badge.failed { background: rgba(220,38,38,0.2); color: var(--red); }
   .kb-row { display: flex; align-items: center; gap: 16px; }
   .kb-row .badge { flex: 0 0 auto; }
   .kb-row-title { flex: 0 0 220px; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -142,6 +144,7 @@
       <div class="tab" data-tab="pending" onclick="switchTab('pending')">Pending Submissions</div>
       <div class="tab" data-tab="categories" onclick="switchTab('categories')">Categories</div>
       <div class="tab" data-tab="archived" onclick="switchTab('archived')">Archived</div>
+      <div class="tab" data-tab="generate" onclick="switchTab('generate')">AI Generate</div>
       <div class="tab" data-tab="settings" onclick="switchTab('settings')">Settings</div>
     </div>
 
@@ -224,6 +227,51 @@
       </div>
       <div id="archivedStatus"></div>
       <div id="archivedList"></div>
+    </div>
+
+    <div id="panel-generate" class="panel">
+      <div class="card">
+        <h3>Generate KB Articles with AI</h3>
+        <p class="meta">Drafts troubleshooting articles for a topic using the configured LLM. "Send to Pending" queues them for review in Pending Submissions; "Publish directly" adds them to the KB immediately.</p>
+        <input id="genTopic" placeholder="Topic (e.g. Basic PC issues for home and office users)" />
+        <textarea id="genGuidance" placeholder="Optional guidance (e.g. Windows 10/11 only, customers are non-technical, cover printers and Wi-Fi)"></textarea>
+        <div class="row">
+          <input id="genCount" type="number" min="1" max="60" value="20" placeholder="How many" />
+          <select id="genCategoryId"><option value="auto">Auto-categorize (AI)</option><option value="">No category</option></select>
+          <select id="genMode">
+            <option value="review">Send to Pending (review first)</option>
+            <option value="publish">Publish directly</option>
+          </select>
+        </div>
+        <label id="genAllowNewWrap" style="display:flex;align-items:center;gap:6px;color:var(--text-muted);font-size:13px;margin-bottom:8px">
+          <input type="checkbox" id="genAllowNew" checked style="width:auto;margin:0" /> Let AI create new categories/subcategories when none fit
+        </label>
+        <div class="row">
+          <button class="primary" id="genBtn" onclick="startGenerate()">Generate</button>
+          <button id="genTestBtn" onclick="testLlmConnection()">Test Connection</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Re-categorize Existing Articles with AI</h3>
+        <p class="meta">Assigns categories to articles already in the KB and/or Pending Submissions, using the current category tree. "All articles" can overwrite categories you set by hand.</p>
+        <div class="row">
+          <select id="recatTarget">
+            <option value="both">KB + Pending</option>
+            <option value="kb">Knowledge Base only</option>
+            <option value="pending">Pending only</option>
+          </select>
+          <select id="recatScope">
+            <option value="uncategorized">Uncategorized only</option>
+            <option value="all">All articles</option>
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;color:var(--text-muted);font-size:13px;margin-bottom:8px">
+          <input type="checkbox" id="recatAllowNew" checked style="width:auto;margin:0" /> Let AI create new categories/subcategories when none fit
+        </label>
+        <button class="primary" id="recatBtn" onclick="startRecategorize()">Re-categorize</button>
+      </div>
+      <div id="genStatus"></div>
+      <div id="genProgress"></div>
     </div>
 
     <div id="panel-settings" class="panel">
@@ -361,6 +409,116 @@ function switchTab(name) {
   if (name === 'categories') loadKbCategories();
   if (name === 'archived') { loadKbCategories(); loadArchived(); }
   if (name === 'settings') loadSettings();
+  if (name === 'generate') {
+    loadKbCategories().then(() => {
+      const sel = document.getElementById('genCategoryId');
+      const cur = sel.value || 'auto';
+      sel.innerHTML = `<option value="auto">Auto-categorize (AI)</option>` + categoryOptionsHtml(cur);
+      sel.value = cur;
+      sel.onchange = () => { document.getElementById('genAllowNewWrap').style.display = sel.value === 'auto' ? 'flex' : 'none'; };
+      sel.onchange();
+    });
+    reattachGenerate();
+  }
+}
+
+async function testLlmConnection() {
+  const btn = document.getElementById('genTestBtn');
+  btn.disabled = true;
+  btn.textContent = 'Testing...';
+  try {
+    const r = await api('/generate/test', { method: 'POST', body: '{}' });
+    showStatus('genStatus', r.ok, r.ok
+      ? `Connected to ${escapeHtml(r.provider)} — replied "${escapeHtml(r.reply)}" in ${r.ms} ms`
+      : `${escapeHtml(r.provider)} failed: ${escapeHtml(r.error)}`);
+  } catch (err) {
+    showStatus('genStatus', false, err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Test Connection';
+  }
+}
+
+async function reattachGenerate() {
+  if (GEN_POLL) return;
+  try {
+    const j = await api('/generate/jobs/latest');
+    if (j && j.id) pollGenerate(j.id);
+  } catch { /* non-fatal */ }
+}
+
+async function startRecategorize() {
+  const body = {
+    target: document.getElementById('recatTarget').value,
+    scope: document.getElementById('recatScope').value,
+    allowNewCategories: document.getElementById('recatAllowNew').checked,
+  };
+  if (body.scope === 'all' && !(await themedConfirm('Re-categorize ALL selected articles? This can overwrite categories set by hand.'))) return;
+  try {
+    const { jobId } = await api('/generate/recategorize', { method: 'POST', body: JSON.stringify(body) });
+    pollGenerate(jobId);
+  } catch (err) {
+    showStatus('genStatus', false, err.message);
+  }
+}
+
+async function cancelGenerate(jobId) {
+  try { await api(`/generate/jobs/${jobId}/cancel`, { method: 'POST', body: '{}' }); }
+  catch (err) { showStatus('genStatus', false, err.message); }
+}
+
+let GEN_POLL = null;
+async function startGenerate() {
+  const topic = document.getElementById('genTopic').value.trim();
+  if (!topic) return showStatus('genStatus', false, 'Topic is required');
+  const body = {
+    topic,
+    guidance: document.getElementById('genGuidance').value.trim(),
+    count: parseInt(document.getElementById('genCount').value, 10) || 10,
+    categoryId: document.getElementById('genCategoryId').value || null,
+    allowNewCategories: document.getElementById('genAllowNew').checked,
+    mode: document.getElementById('genMode').value,
+  };
+  if (body.mode === 'publish' && !(await themedConfirm(`Publish ${body.count} AI-generated articles directly to the KB without review?`))) return;
+  try {
+    const { jobId } = await api('/generate/kb', { method: 'POST', body: JSON.stringify(body) });
+    document.getElementById('genBtn').disabled = true;
+    pollGenerate(jobId);
+  } catch (err) {
+    showStatus('genStatus', false, err.message);
+  }
+}
+
+function pollGenerate(jobId) {
+  clearInterval(GEN_POLL);
+  const tick = async () => {
+    try {
+      const j = await api(`/generate/jobs/${jobId}`);
+      const done = j.status !== 'running';
+      document.getElementById('genProgress').innerHTML = `
+        <div class="card">
+          <span class="badge ${j.status === 'failed' ? 'failed' : 'pending'}">${escapeHtml(j.status)}</span>
+          <h3 style="margin-top:6px">${escapeHtml(j.topic)}</h3>
+          <div class="meta">${escapeHtml(j.message)}${j.batchStartedAt ? ` (${Math.round((Date.now() - j.batchStartedAt) / 1000)}s — a batch usually takes 30-90s)` : ''}</div>
+          <div class="meta">${j.kind === 'recategorize' ? `Updated ${j.created}/${j.count}, unchanged ${j.skipped}` : `Created ${j.created}/${j.count}, skipped duplicates ${j.skipped}`}${(j.categoriesCreated || []).length ? `, new categories: ${j.categoriesCreated.map(escapeHtml).join(', ')}` : ''}${j.mode === 'publish' && j.kind !== 'recategorize' ? `, embedded ${j.embedded}` : ''} · started ${new Date(j.startedAt).toLocaleTimeString()}</div>
+          ${!done ? `<button class="small danger" style="margin-top:4px" onclick="cancelGenerate('${j.id}')">Cancel</button>` : ''}
+          ${j.titles.length ? `<ol class="body" style="margin:4px 0 0; padding-left:20px">${j.titles.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ol>` : ''}
+          ${j.errors.length ? `<div class="status err" style="margin-top:8px">${j.errors.map(escapeHtml).join('<br>')}</div>` : ''}
+          ${done && j.created ? `<button class="small" style="margin-top:8px" onclick="switchTab('${j.mode === 'publish' ? 'kb' : 'pending'}')">View ${j.mode === 'publish' ? 'Knowledge Base' : 'Pending Submissions'}</button>` : ''}
+        </div>`;
+      document.getElementById('genBtn').disabled = !done;
+      document.getElementById('recatBtn').disabled = !done;
+      if (done) { clearInterval(GEN_POLL); GEN_POLL = null; }
+    } catch (err) {
+      clearInterval(GEN_POLL);
+      GEN_POLL = null;
+      document.getElementById('genBtn').disabled = false;
+      document.getElementById('recatBtn').disabled = false;
+      showStatus('genStatus', false, err.message);
+    }
+  };
+  tick();
+  GEN_POLL = setInterval(tick, 3000);
 }
 
 // Themed replacement for the native confirm() dialog, which can't be

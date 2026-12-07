@@ -34,6 +34,155 @@ Output ONLY valid JSON, no other text, in this exact shape:
 }`;
 
 const PROMPT_VERSION = 'v1';
+
+// ---- General-knowledge fallback ----
+// Used only when the local KB has nothing (no text hit, no evidence above
+// threshold, or retrieval unavailable). Answers from the model's general
+// knowledge, clearly labelled as NOT from the KB, low confidence. Each
+// fallback answer is also queued in Pending Submissions so an admin can
+// review it and grow the KB. Disable with ASSIST_GENERAL_FALLBACK=off.
+// ASSIST_FALLBACK_SAVE: 'publish' (default) adds the answer straight to the
+// KB as source 'ai_fallback'; 'review' queues it in Pending Submissions.
+const GENERAL_FALLBACK_ENABLED = (process.env.ASSIST_GENERAL_FALLBACK || 'on').toLowerCase() !== 'off';
+const GENERAL_PROMPT_VERSION = 'general-v1';
+const FALLBACK_SAVE_MODE = (process.env.ASSIST_FALLBACK_SAVE || 'publish').toLowerCase() === 'review' ? 'review' : 'publish';
+const AI_SOURCES = ['ai_fallback', 'ai_generated'];
+const AI_ARTICLE_NOTICE = 'From an unreviewed AI-generated KB article. Verify before using.';
+const AI_FALLBACK_USER_ID = '00000000-0000-4000-8000-0000000000a2';
+const AI_FALLBACK_NAME = 'AI Assist (fallback)';
+
+const GENERAL_PROMPT = `You are an assistant helping a first-line customer support agent. The
+company knowledge base had no answer for this problem, so you are giving
+general troubleshooting guidance from widely known best practice.
+
+Rules:
+- Give safe, generic, widely applicable steps an agent can talk a
+  non-technical customer through remotely, simplest first.
+- Never invent company-specific policies, products, prices, account
+  procedures or contact details. If the problem clearly needs company-
+  specific information or account access, say so and recommend escalation.
+- Include when to escalate as the final step.
+- Steps must not contain a number followed by a period and a space.
+- Never include or infer customer-identifying information.
+- Draft a short suggested customer-facing response; never phrase it as if
+  an action has already been taken.
+- If you cannot give sensible general guidance, set no_reliable_solution true.
+
+Output ONLY valid JSON, no other text, in this exact shape:
+{
+  "kb_title": string,
+  "problem_identified": string,
+  "suggested_resolution": string,
+  "recommended_procedure": string[],
+  "suggested_customer_response": string,
+  "no_reliable_solution": boolean
+}
+
+kb_title: a short knowledge-base title naming the problem, 3-8 words,
+e.g. "Screen showing wrong colors" - not a sentence about the customer.`;
+
+function parseJsonObject(raw) {
+  const cleaned = raw.replace(/```json|```/g, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  return JSON.parse(start !== -1 && end !== -1 ? cleaned.slice(start, end + 1) : cleaned);
+}
+
+async function queueFallbackForReview(pool, parsed) {
+  const title = (parsed.kb_title || parsed.problem_identified || '').trim().slice(0, 120);
+  const steps = (parsed.recommended_procedure || []).map((s) => String(s).trim()).filter(Boolean);
+  if (!title || !steps.length) return null;
+  const dupe = await pool.query(
+    // Near-duplicate check: trigram similarity on titles, plus the original
+    // agent query (which by definition already missed the text lookup).
+    `SELECT 1 FROM kb_articles
+     WHERE status <> 'archived' AND (lower(title) = lower($1) OR similarity(title, $1) >= 0.5)
+     UNION ALL
+     SELECT 1 FROM agent_knowledge_submissions
+     WHERE status = 'pending'
+       AND similarity(coalesce(substring(content from '^Title:\\s*([^\\n]+)'), ''), $1) >= 0.5
+     LIMIT 1`,
+    [title]
+  );
+  if (dupe.rows.length) return null;
+  const content = `Title: ${title}\n\nSymptoms: ${(parsed.suggested_resolution || '').trim()}\n\nSteps to resolve: ${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
+  const id = randomUUID();
+  if (FALLBACK_SAVE_MODE === 'review') {
+    await pool.query(
+      `INSERT INTO agent_knowledge_submissions (id, submitted_by_user_id, submitted_by_name, content)
+       VALUES ($1, $2, $3, $4)`,
+      [id, AI_FALLBACK_USER_ID, AI_FALLBACK_NAME, content]
+    );
+    return { id, mode: 'review' };
+  }
+  await pool.query(
+    `INSERT INTO kb_articles (id, title, body, source, status, submitted_by_user_id)
+     VALUES ($1, $2, $3, 'ai_fallback', 'published', $4)`,
+    [id, title, content, AI_FALLBACK_USER_ID]
+  );
+  // Best-effort embedding, same as /kb - the article is saved either way.
+  try {
+    const vector = await embed(`${title}\n\n${content}`);
+    await pool.query('UPDATE kb_articles SET embedding = $1::vector WHERE id = $2', [`[${vector.join(',')}]`, id]);
+  } catch (err) {
+    console.error(`[assist] embedding failed for kb_articles/${id}:`, err.message);
+  }
+  return { id, mode: 'publish' };
+}
+
+async function generalFallback(pool, { ticketId, interactionId, problemStatement, agentUserId }, kbReason) {
+  const noSolution = {
+    no_reliable_solution: true,
+    reason: kbReason,
+    evidence: { kbArticles: [], cases: [] },
+  };
+  if (!GENERAL_FALLBACK_ENABLED) return noSolution;
+
+  let parsed;
+  try {
+    const raw = await llm.complete(GENERAL_PROMPT, `Problem: ${problemStatement}`, { model: MODEL, maxTokens: 1024 });
+    parsed = parseJsonObject(raw);
+  } catch (err) {
+    console.error('[assist] general fallback failed:', err.message);
+    return { ...noSolution, reason: `${kbReason}; general AI fallback failed: ${err.message}` };
+  }
+  if (parsed.no_reliable_solution) return { ...noSolution, reason: `${kbReason}; AI had no general guidance` };
+
+  const recommendationId = randomUUID();
+  try {
+    await pool.query(
+      `INSERT INTO recommendations
+        (id, ticket_id, interaction_id, agent_user_id, redacted_query, recommendation_text,
+         confidence_level, confidence_score, evidence_kb_article_ids, evidence_case_ids,
+         llm_model, llm_prompt_version)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [recommendationId, ticketId || null, interactionId || null, agentUserId, problemStatement,
+        JSON.stringify(parsed), 'low', 0.2, [], [], MODEL, GENERAL_PROMPT_VERSION]
+    );
+  } catch (err) {
+    console.error('[assist] failed to store fallback recommendation:', err.message);
+  }
+
+  let saved = null;
+  try {
+    saved = await queueFallbackForReview(pool, parsed);
+  } catch (err) {
+    console.error('[assist] failed to save fallback answer:', err.message);
+  }
+
+  return {
+    recommendationId,
+    ...parsed,
+    no_reliable_solution: false,
+    confidence: { level: 'low', score: 0.2 },
+    evidence: { kbArticles: [], cases: [] },
+    source: 'ai_general_knowledge',
+    notice: 'Not from the knowledge base - general AI guidance. Verify before using.',
+    kb_miss_reason: kbReason,
+    savedToKb: saved ? saved.mode === 'publish' : false,
+    queuedForReview: saved ? saved.mode === 'review' : false,
+  };
+}
 const SIMILARITY_THRESHOLD = 0.65; // cosine similarity - below this, evidence is too weak to use
 const MODEL = 'claude-sonnet-4-6';
 
@@ -41,7 +190,13 @@ const MODEL = 'claude-sonnet-4-6';
 // rarely exceeds ~1 for a good multi-term match against a short article -
 // this is deliberately conservative so we only skip the AI call on a
 // strong, unambiguous textual hit, not a marginal one.
-const TEXT_MATCH_RANK_THRESHOLD = 0.1;
+const TEXT_MATCH_RANK_THRESHOLD = 0.1; // legacy, no longer used for the main match
+const TEXT_MATCH_COVERAGE_SHORT = 0.6; // queries of up to 5 meaningful terms
+const TEXT_MATCH_COVERAGE_LONG = 0.5;  // longer, more descriptive queries
+// Stemmed filler words agents type around the actual problem ("customer
+// says they are having..."), dropped so they don't dilute coverage.
+const QUERY_NOISE_LEXEMES = ['custom', 'client', 'caller', 'user', 'say', 'said', 'tell', 'told',
+  'report', 'experienc', 'issu', 'problem', 'help', 'pleas', 'get', 'tri', 'want', 'need', 'keep', 'still'];
 
 // Fuzzy fallback threshold for pg_trgm word_similarity (0-1 scale). Catches
 // typos/contractions ("cant" vs "can't") that tsvector's exact tokenizer
@@ -54,19 +209,42 @@ const TRGM_SIMILARITY_THRESHOLD = 0.4;
 // response-shaped object on a strong hit, or null to fall through to the
 // normal vector+LLM pipeline.
 async function tryLocalTextLookup(pool, problemStatement) {
+  // Any-word match scored by coverage: the share of the query's meaningful
+  // (stemmed, stop-word-free) terms that appear in the article. Requiring
+  // every word (the old plainto_tsquery AND) missed rewordings like "wrong
+  // colors on the screen" vs "Screen displaying incorrect colors".
   const { rows } = await pool.query(
-    `SELECT id, title, body, source,
-            ts_rank_cd(search_vector, plainto_tsquery('english', $1)) AS rank
-     FROM kb_articles
-     WHERE status = 'published'
-       AND search_vector @@ plainto_tsquery('english', $1)
-     ORDER BY rank DESC
+    `WITH q AS (
+       SELECT array_agg(DISTINCT lex) AS lexes
+       FROM unnest(tsvector_to_array(to_tsvector('english', $1))) AS lex
+       WHERE lex <> ALL($2::text[])
+     )
+     SELECT a.id, a.title, a.body, a.source,
+            cardinality(q.lexes) AS total_terms,
+            (SELECT count(*) FROM unnest(q.lexes) l WHERE l = ANY(tsvector_to_array(a.search_vector))) AS matched_terms,
+            (SELECT count(*) FROM unnest(q.lexes) l WHERE l = ANY(tsvector_to_array(to_tsvector('english', a.title)))) AS title_terms,
+            ts_rank_cd(a.search_vector, to_tsquery('english', array_to_string(q.lexes, ' | '))) AS rank
+     FROM kb_articles a, q
+     WHERE a.status = 'published'
+       AND cardinality(q.lexes) > 0
+       AND a.search_vector @@ to_tsquery('english', array_to_string(q.lexes, ' | '))
+     ORDER BY matched_terms DESC, title_terms DESC, rank DESC
      LIMIT 1`,
-    [problemStatement]
+    [problemStatement, QUERY_NOISE_LEXEMES]
   );
 
   let match = rows[0];
-  if (!match || match.rank < TEXT_MATCH_RANK_THRESHOLD) {
+  if (match) {
+    const total = Number(match.total_terms);
+    const matched = Number(match.matched_terms);
+    const coverage = total ? matched / total : 0;
+    const needed = total <= 5 ? TEXT_MATCH_COVERAGE_SHORT : TEXT_MATCH_COVERAGE_LONG;
+    // At least two shared terms (or the single term, in the title) so one
+    // generic word like "screen" can't pull in an unrelated article.
+    const enoughTerms = total === 1 ? Number(match.title_terms) === 1 : matched >= 2;
+    if (!(coverage >= needed && enoughTerms)) match = null;
+  }
+  if (!match) {
     // Exact/stemmed search found nothing usable - try fuzzy trigram match
     // on the title instead.
     const { rows: trgmRows } = await pool.query(
@@ -88,12 +266,13 @@ async function tryLocalTextLookup(pool, problemStatement) {
     problem_identified: match.title,
     ...parseArticleBody(match.body),
     no_reliable_solution: false,
-    confidence: { level: 'high', score: 1 },
+    confidence: AI_SOURCES.includes(match.source) ? { level: 'medium', score: 0.5 } : { level: 'high', score: 1 },
     evidence: {
       kbArticles: [{ id: match.id, title: match.title, similarity: 1 }],
       cases: [],
     },
     source: 'local_kb_text_match',
+    ...(AI_SOURCES.includes(match.source) ? { notice: AI_ARTICLE_NOTICE } : {}),
   };
 }
 
@@ -163,11 +342,9 @@ module.exports = function (pool) {
       // is a "can't help right now" state, not a server error. Same
       // no-reliable-solution shape the LLM itself would return, so the
       // agent-facing UI doesn't need two different empty states.
-      return res.status(200).json({
-        no_reliable_solution: true,
-        reason: `retrieval unavailable: ${err.message}`,
-        evidence: { kbArticles: [], cases: [] },
-      });
+      return res.status(200).json(
+        await generalFallback(pool, req.body, `retrieval unavailable: ${err.message}`)
+      );
     }
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
@@ -214,15 +391,11 @@ module.exports = function (pool) {
     const topCases = cases.slice(0, 5);
 
     if (topKb.length === 0 && topCases.length === 0) {
-      return res.json({
-        no_reliable_solution: true,
-        reason: 'no evidence above similarity threshold',
-        evidence: { kbArticles: [], cases: [] },
-      });
+      return res.json(await generalFallback(pool, req.body, 'no evidence above similarity threshold'));
     }
 
     const evidenceText = [
-      ...topKb.map((a) => `[Official Procedure: "${a.title}"]\n${a.body}`),
+      ...topKb.map((a) => `[${AI_SOURCES.includes(a.source) ? 'Unreviewed AI-generated article' : 'Official Procedure'}: "${a.title}"]\n${a.body}`),
       ...topCases.map((c) => `[Historical Case - ${c.resolution_successful ? 'successful' : 'unsuccessful'}]\nProblem: ${c.problem_summary}\nResolution: ${c.resolution}`),
     ].join('\n\n---\n\n');
 
@@ -234,6 +407,12 @@ module.exports = function (pool) {
       parsed = JSON.parse(raw);
     } catch (err) {
       return res.status(502).json({ error: `LLM call failed: ${err.message}` });
+    }
+
+    // Evidence existed but the grounded model judged it insufficient - try
+    // general guidance instead of leaving the agent empty-handed.
+    if (parsed.no_reliable_solution) {
+      return res.json(await generalFallback(pool, req.body, 'KB evidence judged insufficient'));
     }
 
     // Confidence: evidence-derived, not LLM self-reported. See design doc
